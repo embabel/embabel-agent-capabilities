@@ -1,0 +1,129 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.agent.capabilities
+
+/**
+ * The root of every capability interface: one thing a model provider can do, with a real method.
+ *
+ * A provider implements the capabilities it offers, as many as it has. Callers depend on the capability they need,
+ * not on a provider class. Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`.
+ */
+interface ModelCapability
+
+/** Makes images from a text description. */
+fun interface ImageGeneration : ModelCapability {
+
+    /** The images, as PNGs, in the order the provider made them. */
+    fun generateImages(request: ImageRequest): List<Media>
+}
+
+/**
+ * @property model the model to use, or null for the provider's default image model
+ * @property count how many images to make, from 1 to 8
+ * @property steps sampling steps, or null for the model's own
+ * @property cfgScale guidance scale, or null for the model's own
+ * @property seed for repeatable images, or null for a random one
+ */
+data class ImageRequest @JvmOverloads constructor(
+    val prompt: String,
+    val model: String? = null,
+    val width: Int = 1024,
+    val height: Int = 1024,
+    val count: Int = 1,
+    val steps: Int? = null,
+    val cfgScale: Double? = null,
+    val seed: Long? = null,
+) {
+    init {
+        require(prompt.isNotBlank()) { "An image needs a prompt" }
+        require(width > 0 && height > 0) { "Width and height must be positive, not ${width}x$height" }
+        require(count in 1..MAX_IMAGES) { "Count must be from 1 to $MAX_IMAGES, not $count" }
+    }
+
+    companion object {
+        const val MAX_IMAGES = 8
+    }
+}
+
+/** Speaks text aloud. */
+fun interface SpeechSynthesis : ModelCapability {
+
+    /** The speech, as a WAV. */
+    fun speak(request: SpeechRequest): Media
+}
+
+/**
+ * @property model the model to use, or null for the provider's default speech model
+ * @property voice a voice the model knows, or null for its default
+ * @property speed from 0.25 to 4, or null for the model's own pace
+ */
+data class SpeechRequest @JvmOverloads constructor(
+    val text: String,
+    val model: String? = null,
+    val voice: String? = null,
+    val speed: Float? = null,
+) {
+    init {
+        require(text.isNotBlank()) { "Speech needs text" }
+        require(speed == null || speed in 0.25f..4f) { "Speed must be from 0.25 to 4, not $speed" }
+    }
+}
+
+/** Turns speech into text. */
+fun interface Transcription : ModelCapability {
+
+    fun transcribe(request: TranscriptionRequest): Transcript
+}
+
+/**
+ * @property audio the speech to transcribe
+ * @property model the model to use, or null for the provider's default transcription model
+ * @property language the spoken language as an ISO-639-1 code, or null to detect it
+ * @property prompt words that may help, such as names and terms, or null
+ */
+data class TranscriptionRequest @JvmOverloads constructor(
+    val audio: Media,
+    val model: String? = null,
+    val language: String? = null,
+    val prompt: String? = null,
+)
+
+/**
+ * @property language the language the model heard, as the provider names it, or null if it doesn't say
+ * @property durationSeconds the audio's length, or null if the provider doesn't say
+ */
+data class Transcript(
+    val text: String,
+    val language: String? = null,
+    val durationSeconds: Double? = null,
+    val segments: List<Segment> = emptyList(),
+) {
+    /** A stretch of the transcript, with its start and end in seconds. */
+    data class Segment(val start: Double, val end: Double, val text: String)
+}
+
+/**
+ * Thrown when a capability's model can't run now, for a reason that a caller (or an agent) can act on:
+ * it isn't loaded, or there isn't the memory to load it. Retrying the same call won't help until that changes.
+ *
+ * @property code the provider's reason, such as `model_not_loaded` or `insufficient_memory`
+ * @property model the model that couldn't run, if known
+ */
+class CapabilityUnavailableException(
+    val code: String,
+    message: String,
+    val model: String? = null,
+) : RuntimeException(message)
