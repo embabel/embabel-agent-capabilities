@@ -28,9 +28,9 @@ import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.http.HttpClient
@@ -79,8 +79,8 @@ class FornaxCapabilities @JvmOverloads constructor(
             request.seed?.let { put("seed", it) }
             put("response_format", "b64_json")
         }
-        return send(post("v1/images/generations", body)).path("data")
-            .map { Media.png(Base64.getDecoder().decode(it.path("b64_json").asText())) }
+        return send(post("v1/images/generations", body)).path("data").values()
+            .map { Media.png(Base64.getDecoder().decode(it.path("b64_json").asString())) }
     }
 
     override fun speak(request: SpeechRequest): Media {
@@ -109,11 +109,11 @@ class FornaxCapabilities @JvmOverloads constructor(
                 .build()
         )
         return Transcript(
-            text = answer.path("text").asText(),
+            text = answer.path("text").asString(),
             language = answer.path("language").textOrNull(),
             durationSeconds = answer.path("duration").takeIf { it.isNumber }?.asDouble(),
-            segments = answer.path("segments").map {
-                Transcript.Segment(it.path("start").asDouble(), it.path("end").asDouble(), it.path("text").asText())
+            segments = answer.path("segments").values().map {
+                Transcript.Segment(it.path("start").asDouble(), it.path("end").asDouble(), it.path("text").asString())
             },
         )
     }
@@ -125,7 +125,7 @@ class FornaxCapabilities @JvmOverloads constructor(
         val capabilities = model.path("capabilities")
             .mapNotNull { it.textOrNull()?.lowercase()?.takeIf(String::isNotBlank)?.let(::Capability) }
             .toSet()
-        val availability = when (model.path("state").path("status").asText()) {
+        val availability = when (model.path("state").path("status").asString()) {
             "loaded" -> Availability.LOADED
             "loading" -> Availability.LOADING
             "not_loaded" -> Availability.NOT_LOADED
@@ -182,7 +182,7 @@ class FornaxException(
     val param: String?,
 ) : RuntimeException(message)
 
-private fun JsonNode.textOrNull(): String? = if (isTextual) asText() else null
+private fun JsonNode.textOrNull(): String? = if (isString) asString() else null
 
 /** A multipart/form-data body. */
 private class Multipart {

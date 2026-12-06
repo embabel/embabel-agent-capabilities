@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CapabilityRegistryTest {
 
@@ -62,6 +63,18 @@ class CapabilityRegistryTest {
 
         assertEquals(listOf("ok"), registry.models().map { it.id })
         assertEquals(listOf(Capability.CHAT, Capability.TRANSCRIPTION), registry.capabilities().toList())
+    }
+
+    @Test
+    fun `a source interrupted while listing keeps the thread's interrupt`() {
+        val registry = CapabilityRegistry(listOf(ModelSource { throw InterruptedException("stopping") }))
+
+        try {
+            assertEquals(emptyList(), registry.models())
+            assertTrue(Thread.currentThread().isInterrupted, "the interrupt was swallowed")
+        } finally {
+            Thread.interrupted()
+        }
     }
 
     @Test

@@ -15,11 +15,14 @@
  */
 package com.embabel.agent.capabilities.autoconfigure
 
+import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.CapableModel
 import com.embabel.agent.capabilities.DirectoryMediaStore
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.MediaStore
+import com.embabel.agent.capabilities.ModelSource
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.SpeechTools
@@ -27,7 +30,9 @@ import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import java.nio.file.Path
 
 class CapabilitiesAutoConfigurationTest {
 
@@ -42,6 +47,9 @@ class CapabilitiesAutoConfigurationTest {
             assertThat(context).hasSingleBean(DirectoryMediaStore::class.java)
             assertThat(context).doesNotHaveBean(FornaxCapabilities::class.java)
             assertThat(context).doesNotHaveBean(ImageTools::class.java)
+            assertThat(context.getBean(MediaStore::class.java).toString()).isEqualTo(
+                "DirectoryMediaStore(${Path.of(System.getProperty("java.io.tmpdir"), "embabel-agent-media")})"
+            )
         }
     }
 
@@ -54,6 +62,27 @@ class CapabilitiesAutoConfigurationTest {
                 assertThat(context).hasSingleBean(SpeechTools::class.java)
                 assertThat(context).hasSingleBean(TranscriptionTools::class.java)
                 assertThat(context.getBean(CapabilityRegistry::class.java)).isNotNull
+            }
+    }
+
+    @Test
+    fun `an empty Fornax address, as from an unset variable, brings no provider`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).doesNotHaveBean(FornaxCapabilities::class.java)
+                assertThat(context).doesNotHaveBean(ImageTools::class.java)
+            }
+    }
+
+    @Test
+    fun `without the Fornax module on the classpath, a Fornax address brings no provider and no failure`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154")
+            .withClassLoader(FilteredClassLoader(FornaxCapabilities::class.java))
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).hasSingleBean(CapabilityRegistry::class.java)
+                assertThat(context).doesNotHaveBean(ImageTools::class.java)
             }
     }
 
@@ -85,5 +114,16 @@ class CapabilitiesAutoConfigurationTest {
         runner.withBean(MediaStore::class.java, { own }).run { context ->
             assertThat(context.getBean(MediaStore::class.java)).isSameAs(own)
         }
+    }
+
+    @Test
+    fun `the registry asks every model source, and the store keeps media where configured`() {
+        val source = ModelSource { listOf(CapableModel("own", "app", setOf(Capability.IMAGE))) }
+        runner.withBean(ModelSource::class.java, { source })
+            .withPropertyValues("embabel.capabilities.media-directory=/tmp/configured-media")
+            .run { context ->
+                assertThat(context.getBean(CapabilityRegistry::class.java).models().map { it.id }).containsExactly("own")
+                assertThat(context.getBean(MediaStore::class.java).toString()).isEqualTo("DirectoryMediaStore(/tmp/configured-media)")
+            }
     }
 }

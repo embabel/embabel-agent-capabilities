@@ -47,9 +47,9 @@ class ImageTools @JvmOverloads constructor(
     )
     fun generateImage(
         @LlmTool.Param("What the image shows, in detail") prompt: String,
-        @LlmTool.Param("Width in pixels, a multiple of 16 (default 1024)", required = false) width: Int?,
-        @LlmTool.Param("Height in pixels, a multiple of 16 (default 1024)", required = false) height: Int?,
-        @LlmTool.Param("How many images, 1 to 4 (default 1)", required = false) count: Int?,
+        @LlmTool.Param("Width in pixels, a multiple of 16 (default 1024)", required = false) width: Int? = null,
+        @LlmTool.Param("Height in pixels, a multiple of 16 (default 1024)", required = false) height: Int? = null,
+        @LlmTool.Param("How many images, 1 to 4 (default 1)", required = false) count: Int? = null,
     ): String = unlessUnavailable {
         val request = ImageRequest(
             prompt = prompt,
@@ -78,7 +78,7 @@ class SpeechTools @JvmOverloads constructor(
     @LlmTool(name = "speak", description = "Speak text aloud. Returns the id of the saved WAV.")
     fun speak(
         @LlmTool.Param("The words to speak") text: String,
-        @LlmTool.Param("A voice name the speech model knows (default: its own)", required = false) voice: String?,
+        @LlmTool.Param("A voice name the speech model knows (default: its own)", required = false) voice: String? = null,
     ): String = unlessUnavailable {
         val saved = store.save(speech.speak(SpeechRequest(text = text, model = model, voice = voice)))
         "Saved speech: ${listOf(saved).describe()}"
@@ -96,9 +96,10 @@ class TranscriptionTools @JvmOverloads constructor(
     fun transcribe(
         @LlmTool.Param("The id of the saved WAV") audioId: String,
         @LlmTool.Param("The spoken language as a two-letter code, such as en (default: detect it)", required = false)
-        language: String?,
+        language: String? = null,
     ): String = unlessUnavailable {
         val audio = store.load(audioId) ?: return@unlessUnavailable "There is no saved audio with id $audioId"
+        if (!audio.mimeType.startsWith("audio/")) return@unlessUnavailable "$audioId is ${audio.mimeType}, not audio"
         transcription.transcribe(TranscriptionRequest(audio = audio, model = model, language = language)).text
     }
 }

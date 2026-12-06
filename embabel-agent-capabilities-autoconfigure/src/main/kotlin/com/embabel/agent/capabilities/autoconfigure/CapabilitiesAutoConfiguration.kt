@@ -29,6 +29,7 @@ import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate
@@ -37,13 +38,14 @@ import org.springframework.context.annotation.Bean
 import java.nio.file.Path
 
 /**
- * A Fornax4j server as a capability provider, when `embabel.capabilities.fornax.url` is set.
+ * A Fornax4j server as a capability provider, when `embabel.capabilities.fornax.url` is set and not blank
+ * (`url: ${FORNAX_URL:}` with the variable unset means no Fornax, not a failed start).
  *
  * Runs before [CapabilitiesAutoConfiguration], so that its tools see the provider.
  */
 @AutoConfiguration(before = [CapabilitiesAutoConfiguration::class])
 @ConditionalOnClass(FornaxCapabilities::class)
-@ConditionalOnProperty(prefix = "embabel.capabilities.fornax", name = ["url"])
+@ConditionalOnExpression("!'\${embabel.capabilities.fornax.url:}'.isBlank()")
 @EnableConfigurationProperties(CapabilitiesProperties::class)
 class FornaxCapabilitiesAutoConfiguration {
 

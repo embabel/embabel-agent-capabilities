@@ -27,7 +27,7 @@ class CapabilitiesProperties {
     /** Where generated images and speech are saved. Defaults to `embabel-agent-media` in the system temp directory. */
     var mediaDirectory: Path? = null
 
-    /** Whether to register the agent tools for each capability there is a provider for. */
+    /** Whether to register the agent tool for each capability that has exactly one provider. */
     var tools: Boolean = true
 
     val fornax = Fornax()

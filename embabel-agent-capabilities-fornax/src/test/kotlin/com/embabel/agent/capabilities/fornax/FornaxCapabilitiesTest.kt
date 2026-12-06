@@ -21,12 +21,13 @@ import com.embabel.agent.capabilities.CapabilityUnavailableException
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.SpeechRequest
+import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.TranscriptionRequest
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.Base64
@@ -90,6 +91,15 @@ class FornaxCapabilitiesTest {
     }
 
     @Test
+    fun `a model whose state is missing or unknown has unknown availability`() {
+        val fornax = answeringJson(200, """
+            {"data": [{"id": "a", "capabilities": ["image"]}, {"id": "b", "state": {"status": "failed"}, "capabilities": ["image"]}]}
+        """)
+
+        assertEquals(listOf(Availability.UNKNOWN, Availability.UNKNOWN), fornax.models().map { it.availability })
+    }
+
+    @Test
     fun `generates images from base64 PNGs`() {
         val png = byteArrayOf(-119, 80, 78, 71)
         val fornax = answeringJson(200, """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(png)}"}], "output_format": "png"}""")
@@ -99,14 +109,26 @@ class FornaxCapabilitiesTest {
         assertEquals(listOf(Media.png(png)), images)
         val sent = json.readTree(seen.single().body)
         assertEquals("/v1/images/generations", seen.single().path)
-        assertEquals("a kiln", sent["prompt"].asText())
-        assertEquals("flux2-klein", sent["model"].asText())
-        assertEquals("512x768", sent["size"].asText())
+        assertEquals("a kiln", sent["prompt"].asString())
+        assertEquals("flux2-klein", sent["model"].asString())
+        assertEquals("512x768", sent["size"].asString())
         assertEquals(1, sent["n"].asInt())
         assertEquals(7, sent["seed"].asLong())
-        assertEquals("b64_json", sent["response_format"].asText())
+        assertEquals("b64_json", sent["response_format"].asString())
         assertNull(sent["steps"], "left out, so the model's own")
         assertNull(seen.single().headers["authorization"], "no key, no header")
+    }
+
+    @Test
+    fun `sends steps and guidance when given`() {
+        val fornax = answeringJson(200, """{"data": []}""")
+
+        fornax.generateImages(ImageRequest("a kiln", steps = 4, cfgScale = 1.5))
+
+        val sent = json.readTree(seen.single().body)
+        assertEquals(4, sent["steps"].asInt())
+        assertEquals(1.5, sent["cfg_scale"].asDouble())
+        assertNull(sent["model"], "left out, so the server's default image model")
     }
 
     @Test
@@ -119,10 +141,10 @@ class FornaxCapabilitiesTest {
         assertEquals(Media.wav(wav), speech)
         val sent = json.readTree(seen.single().body)
         assertEquals("/v1/audio/speech", seen.single().path)
-        assertEquals("hello", sent["input"].asText())
-        assertEquals("af_heart", sent["voice"].asText())
+        assertEquals("hello", sent["input"].asString())
+        assertEquals("af_heart", sent["voice"].asString())
         assertEquals(1.5, sent["speed"].asDouble())
-        assertEquals("wav", sent["response_format"].asText())
+        assertEquals("wav", sent["response_format"].asString())
         assertNull(sent["model"], "left out, so the server's default speech model")
     }
 
@@ -133,7 +155,7 @@ class FornaxCapabilitiesTest {
              "segments": [{"id": 0, "start": 0.0, "end": 2.5, "text": " hello there"}], "words": []}
         """)
 
-        val transcript = fornax.transcribe(TranscriptionRequest(Media.wav("RIFF-audio".toByteArray()), model = "whisper", language = "en"))
+        val transcript = fornax.transcribe(TranscriptionRequest(Media.wav("RIFF-audio".toByteArray()), model = "whisper", language = "en", prompt = "Kiln"))
 
         assertEquals("hello there", transcript.text)
         assertEquals("english", transcript.language)
@@ -145,6 +167,28 @@ class FornaxCapabilitiesTest {
         assertTrue("name=\"response_format\"\r\n\r\nverbose_json\r\n" in sent)
         assertTrue("name=\"model\"\r\n\r\nwhisper\r\n" in sent)
         assertTrue("name=\"language\"\r\n\r\nen\r\n" in sent)
+        assertTrue("name=\"prompt\"\r\n\r\nKiln\r\n" in sent)
+    }
+
+    @Test
+    fun `a transcript the provider says little about has no language, duration or segments`() {
+        val fornax = answeringJson(200, """{"text": "hello"}""")
+
+        val transcript = fornax.transcribe(TranscriptionRequest(Media.wav("RIFF".toByteArray())))
+
+        assertEquals(Transcript("hello"), transcript)
+        val sent = String(seen.single().body)
+        assertTrue("name=\"model\"" !in sent, "left out, so the server's default transcription model")
+    }
+
+    @Test
+    fun `an address without a trailing slash, or with a path, still reaches the routes under it`() {
+        answeringJson(200, """{"data": []}""")
+
+        FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}")).models()
+        FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}/proxy")).models()
+
+        assertEquals(listOf("/v1/models", "/proxy/v1/models"), seen.map { it.path })
     }
 
     @Test
@@ -173,6 +217,13 @@ class FornaxCapabilitiesTest {
         val fornax = answeringJson(409, """{"error": {"message": "no room", "type": "server_error", "code": "insufficient_memory"}}""")
 
         assertEquals("insufficient_memory", assertThrows<CapabilityUnavailableException> { fornax.generateImages(ImageRequest("x")) }.code)
+    }
+
+    @Test
+    fun `a 409 for another reason is a Fornax error, not unavailable`() {
+        val fornax = answeringJson(409, """{"error": {"message": "pinning would pass the budget", "type": "invalid_request_error", "code": "pin_budget"}}""")
+
+        assertEquals(409, assertThrows<FornaxException> { fornax.speak(SpeechRequest("hi")) }.status)
     }
 
     @Test

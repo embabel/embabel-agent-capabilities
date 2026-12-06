@@ -34,7 +34,8 @@ embabel:
 ```
 
 With a provider configured, each capability it offers gets a tool bean (`ImageTools`, `SpeechTools`,
-`TranscriptionTools`) to hand to an agent or a `PromptRunner`. Generated media is saved to the `MediaStore`, and the
+`TranscriptionTools`) to hand to an agent or a `PromptRunner`. A capability with more than one provider gets none: the
+application picks one and registers its tool itself. `embabel.capabilities.tools: false` turns the tools off. Generated media is saved to the `MediaStore`, and the
 agent works with its id. Tools take media back only by id, never by a path the agent supplies.
 
 Or call a capability directly:
@@ -68,12 +69,12 @@ Capability names match Fornax4j's `GET /v1/models`: `image`, `image_edit`, `spee
 mvn verify
 ```
 
-The unit tests run against a stub server. To also run the live tests against a real Fornax4j server, start one with
-an image, a speech and a transcription model, and give its address:
+The unit tests run against a stub server. The live tests (`*IT`) are left out of that run; to run them against a real
+Fornax4j server, start one with an image, a speech and a transcription model, and give its address:
 
 ```sh
 fornax server -m flux2-klein -m kokoro -m whisper-base.en
-FORNAX_URL=http://127.0.0.1:54154 mvn verify     # FORNAX_API_KEY too, if the server has a key
+FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify     # FORNAX_API_KEY too, if the server has a key
 ```
 
 ## License

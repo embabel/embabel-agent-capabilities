@@ -20,6 +20,9 @@ package com.embabel.agent.capabilities
  *
  * A provider implements the capabilities it offers, as many as it has. Callers depend on the capability they need,
  * not on a provider class. Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`.
+ *
+ * embabel-agent#1585 proposes the same root for Embabel Agent itself, `com.embabel.common.ai.model.ModelCapability`.
+ * If a release ships it, the capability interfaces here should extend that one, and this one go.
  */
 interface ModelCapability
 

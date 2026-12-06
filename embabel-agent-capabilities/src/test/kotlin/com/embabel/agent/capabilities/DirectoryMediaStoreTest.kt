@@ -52,6 +52,9 @@ class DirectoryMediaStoreTest {
         assertNull(store.load("../secret.wav"))
         assertNull(store.load(outside.toString()))
         assertNull(store.load("00000000-0000-0000-0000-000000000000.wav"))
+        Files.createDirectories(directory.resolve("media"))
+        Files.write(directory.resolve("media/00000000-0000-0000-0000-000000000000.mp4"), byteArrayOf(9))
+        assertNull(store.load("00000000-0000-0000-0000-000000000000.mp4"), "a file of a type it doesn't keep")
     }
 
     @Test

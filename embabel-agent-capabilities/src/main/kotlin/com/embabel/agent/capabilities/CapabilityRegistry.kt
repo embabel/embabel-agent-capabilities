@@ -66,6 +66,7 @@ class CapabilityRegistry(private val sources: List<ModelSource>) {
         try {
             source.models()
         } catch (e: Exception) {
+            if (e is InterruptedException) Thread.currentThread().interrupt()   // left out like any failure, but not swallowed
             logger.warn("Couldn't list the models of {}: {}", source, e.message)
             emptyList()
         }

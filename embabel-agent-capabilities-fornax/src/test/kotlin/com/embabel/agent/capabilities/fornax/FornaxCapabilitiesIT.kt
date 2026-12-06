@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
  *
  * ```
  * fornax server -m flux2-klein -m kokoro -m whisper-base.en
- * FORNAX_URL=http://127.0.0.1:54154 mvn verify
+ * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify
  * ```
  */
 @EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
