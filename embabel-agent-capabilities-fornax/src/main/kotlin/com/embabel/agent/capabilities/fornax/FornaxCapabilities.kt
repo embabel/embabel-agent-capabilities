@@ -23,6 +23,9 @@ import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.ModelSource
+import com.embabel.agent.capabilities.RankedDocument
+import com.embabel.agent.capabilities.RerankRequest
+import com.embabel.agent.capabilities.Reranking
 import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcript
@@ -42,11 +45,12 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * A Fornax4j server's images, speech and transcription, and its list of models.
+ * A Fornax4j server's images, speech, transcription and reranking, and its list of models.
  *
  * One provider, several capabilities: this implements each one the server offers. It talks to the server's
- * OpenAI-compatible routes (`/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`) and reads
- * `GET /v1/models` for what each model can do and whether it is loaded.
+ * OpenAI-compatible routes (`/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`) and its
+ * `/v1/rerank`, in the shape llama-server, Jina and Cohere use, and reads `GET /v1/models` for what each model can do
+ * and whether it is loaded.
  *
  * A model that can't run now (409 `model_not_loaded` on a server started with `--load explicit`, or 409
  * `insufficient_memory`) is a [CapabilityUnavailableException]. Any other error answer is a [FornaxException].
@@ -61,7 +65,7 @@ class FornaxCapabilities @JvmOverloads constructor(
     private val requestTimeout: Duration = Duration.ofMinutes(10),
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
     private val json: ObjectMapper = jacksonObjectMapper(),
-) : ImageGeneration, SpeechSynthesis, Transcription, ModelSource {
+) : ImageGeneration, SpeechSynthesis, Transcription, Reranking, ModelSource {
 
     private val base: URI = URI.create(url.toString().trimEnd('/') + "/")
 
@@ -116,6 +120,24 @@ class FornaxCapabilities @JvmOverloads constructor(
                 Transcript.Segment(it.path("start").asDouble(), it.path("end").asDouble(), it.path("text").asString())
             },
         )
+    }
+
+    override fun rerank(request: RerankRequest): List<RankedDocument> {
+        val body = json.createObjectNode().apply {
+            put("query", request.query)
+            putArray("documents").apply { request.documents.forEach(::add) }
+            request.model?.let { put("model", it) }
+            request.topN?.let { put("top_n", it) }
+        }
+        return send(post("v1/rerank", body)).path("results").values()
+            .map {
+                val index = it.path("index").asInt(-1)
+                val document = checkNotNull(request.documents.getOrNull(index)) {
+                    "Fornax ranked document $index of ${request.documents.size}"
+                }
+                RankedDocument(index, document, it.path("relevance_score").asDouble())
+            }
+            .sortedByDescending { it.score }
     }
 
     override fun toString() = "FornaxCapabilities($base)"

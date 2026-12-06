@@ -119,6 +119,46 @@ data class Transcript(
 }
 
 /**
+ * Orders documents by how well each answers a query, as a reranker model scores them.
+ *
+ * A retrieval step, called from code (after a vector search, say), so it has no agent tool.
+ */
+fun interface Reranking : ModelCapability {
+
+    /** The documents, best first, at most [RerankRequest.topN] of them. */
+    fun rerank(request: RerankRequest): List<RankedDocument>
+}
+
+/**
+ * @property documents the texts to score, from 1 to [MAX_DOCUMENTS]
+ * @property model the reranker to use, or null for the provider's default
+ * @property topN how many of the best to return, or null for all
+ */
+data class RerankRequest @JvmOverloads constructor(
+    val query: String,
+    val documents: List<String>,
+    val model: String? = null,
+    val topN: Int? = null,
+) {
+    init {
+        require(query.isNotBlank()) { "Reranking needs a query" }
+        require(documents.size in 1..MAX_DOCUMENTS) { "Documents must number from 1 to $MAX_DOCUMENTS, not ${documents.size}" }
+        require(topN == null || topN > 0) { "topN must be positive, not $topN" }
+    }
+
+    companion object {
+        /** The most a request may carry: Fornax4j's cap, and Cohere's. */
+        const val MAX_DOCUMENTS = 1000
+    }
+}
+
+/**
+ * @property index the document's position in [RerankRequest.documents]
+ * @property score the reranker's relevance score; higher is better, and only comparable within one request
+ */
+data class RankedDocument(val index: Int, val document: String, val score: Double)
+
+/**
  * Thrown when a capability's model can't run now, for a reason that a caller (or an agent) can act on:
  * it isn't loaded, or there isn't the memory to load it. Retrying the same call won't help until that changes.
  *

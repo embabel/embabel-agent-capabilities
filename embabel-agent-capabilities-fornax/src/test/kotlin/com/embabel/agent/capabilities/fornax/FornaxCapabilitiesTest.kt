@@ -20,6 +20,8 @@ import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityUnavailableException
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.RankedDocument
+import com.embabel.agent.capabilities.RerankRequest
 import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.TranscriptionRequest
@@ -196,6 +198,52 @@ class FornaxCapabilitiesTest {
         val fornax = FornaxCapabilities(FornaxCapabilities.DEFAULT_URL)
 
         assertThrows<IllegalArgumentException> { fornax.transcribe(TranscriptionRequest(Media.png(byteArrayOf(1)))) }
+    }
+
+    @Test
+    fun `reranks documents, best first, with their text`() {
+        val fornax = answeringJson(200, """
+            {"model": "qwen3-reranker-0.6b", "results": [{"index": 2, "relevance_score": 0.93}, {"index": 0, "relevance_score": 0.12}],
+             "usage": {"prompt_tokens": 40, "total_tokens": 40}}
+        """)
+
+        val ranked = fornax.rerank(RerankRequest("hot kilns", listOf("a kiln", "a cat", "a hot kiln"), model = "qwen3-reranker-0.6b", topN = 2))
+
+        assertEquals(listOf(RankedDocument(2, "a hot kiln", 0.93), RankedDocument(0, "a kiln", 0.12)), ranked)
+        val sent = json.readTree(seen.single().body)
+        assertEquals("POST /v1/rerank", "${seen[0].method} ${seen[0].path}")
+        assertEquals("hot kilns", sent["query"].asString())
+        assertEquals(listOf("a kiln", "a cat", "a hot kiln"), sent["documents"].values().map { it.asString() })
+        assertEquals("qwen3-reranker-0.6b", sent["model"].asString())
+        assertEquals(2, sent["top_n"].asInt())
+    }
+
+    @Test
+    fun `reranking leaves out the model and top_n when not given, and sorts what comes back`() {
+        val fornax = answeringJson(200, """{"results": [{"index": 0, "relevance_score": 0.1}, {"index": 1, "relevance_score": 0.8}]}""")
+
+        val ranked = fornax.rerank(RerankRequest("q", listOf("a", "b")))
+
+        assertEquals(listOf(1, 0), ranked.map { it.index })
+        val sent = json.readTree(seen.single().body)
+        assertNull(sent["model"])
+        assertNull(sent["top_n"])
+    }
+
+    @Test
+    fun `a ranking that names a document it wasn't sent is an error`() {
+        val fornax = answeringJson(200, """{"results": [{"index": 5, "relevance_score": 0.5}]}""")
+
+        assertThrows<IllegalStateException> { fornax.rerank(RerankRequest("q", listOf("a"))) }
+    }
+
+    @Test
+    fun `a model that isn't a reranker is the server's 400`() {
+        val fornax = answeringJson(400, """{"error": {"message": "kokoro is not a reranker", "type": "invalid_request_error", "param": "model", "code": null}}""")
+
+        val e = assertThrows<FornaxException> { fornax.rerank(RerankRequest("q", listOf("a"), model = "kokoro")) }
+        assertEquals(400, e.status)
+        assertEquals("model", e.param)
     }
 
     @Test

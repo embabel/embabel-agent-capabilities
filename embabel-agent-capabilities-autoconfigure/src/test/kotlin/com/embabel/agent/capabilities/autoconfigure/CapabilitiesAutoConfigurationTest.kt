@@ -23,6 +23,7 @@ import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.MediaStore
 import com.embabel.agent.capabilities.ModelSource
+import com.embabel.agent.capabilities.Reranking
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.SpeechTools
@@ -61,6 +62,7 @@ class CapabilitiesAutoConfigurationTest {
                 assertThat(context).hasSingleBean(ImageTools::class.java)
                 assertThat(context).hasSingleBean(SpeechTools::class.java)
                 assertThat(context).hasSingleBean(TranscriptionTools::class.java)
+                assertThat(context.getBean(Reranking::class.java)).isSameAs(context.getBean(FornaxCapabilities::class.java))
                 assertThat(context.getBean(CapabilityRegistry::class.java)).isNotNull
             }
     }

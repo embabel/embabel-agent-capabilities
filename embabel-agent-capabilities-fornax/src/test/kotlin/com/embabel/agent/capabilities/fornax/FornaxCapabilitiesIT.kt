@@ -19,8 +19,10 @@ import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityRegistry
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.RerankRequest
 import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.TranscriptionRequest
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.net.URI
@@ -36,6 +38,8 @@ import kotlin.test.assertTrue
  * fornax server -m flux2-klein -m kokoro -m whisper-base.en
  * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify
  * ```
+ *
+ * Reranking runs only when the server also has a reranker, such as `-m qwen3-reranker-0.6b`.
  */
 @EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
 class FornaxCapabilitiesIT {
@@ -67,5 +71,20 @@ class FornaxCapabilitiesIT {
 
         assertTrue("kiln" in transcript.text.lowercase() || "hot" in transcript.text.lowercase(), "heard '${transcript.text}'")
         assertTrue(transcript.segments.isNotEmpty())
+    }
+
+    @Test
+    fun `ranks the document that answers first`() {
+        val reranker = CapabilityRegistry(listOf(fornax)).preferred(Capability.RERANK)
+        assumeTrue(reranker != null, "the server has no reranker")
+
+        val ranked = fornax.rerank(RerankRequest(
+            "How hot does a brick kiln get?",
+            listOf("Cats sleep for most of the day.", "A brick kiln fires clay at around 1000 degrees Celsius.", "Rain fell in Brisbane."),
+            model = reranker!!.id,
+        ))
+
+        assertEquals(1, ranked.first().index, "ranked $ranked")
+        assertEquals(3, ranked.size)
     }
 }

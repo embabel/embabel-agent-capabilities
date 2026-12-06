@@ -1,7 +1,7 @@
 # Embabel Agent Capabilities
 
-Models do more than chat and embed. This library gives Embabel agents images, speech and transcription, with more
-capabilities to come: one interface per capability, a registry of which models can do what, and an agent tool for each.
+Models do more than chat and embed. This library gives Embabel agents images, speech, transcription and reranking,
+with more capabilities to come: one interface per capability, a registry of which models can do what, and an agent tool for each.
 
 Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`.
 
@@ -9,8 +9,8 @@ Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingServi
 
 | Module | What it holds |
 |---|---|
-| `embabel-agent-capabilities` | `ImageGeneration`, `SpeechSynthesis`, `Transcription`; `CapabilityRegistry`; `MediaStore`; the agent tools |
-| `embabel-agent-capabilities-fornax` | `FornaxCapabilities`: all three from a [Fornax4j](https://fornax4j.org) server, and its model list |
+| `embabel-agent-capabilities` | `ImageGeneration`, `SpeechSynthesis`, `Transcription`, `Reranking`; `CapabilityRegistry`; `MediaStore`; the agent tools |
+| `embabel-agent-capabilities-fornax` | `FornaxCapabilities`: all four from a [Fornax4j](https://fornax4j.org) server, and its model list |
 | `embabel-agent-capabilities-autoconfigure` | Spring Boot auto-configuration |
 | `embabel-agent-starter-capabilities` | The starter: auto-configuration plus the Fornax4j provider |
 
@@ -45,6 +45,12 @@ val images: List<Media> = imageGeneration.generateImages(ImageRequest("a brick k
 val model = capabilityRegistry.preferred(Capability.SPEECH)   // loaded models first, then cold ones
 ```
 
+Reranking has no agent tool: it's a retrieval step for code to call, after a vector search, say.
+
+```kotlin
+val best = reranking.rerank(RerankRequest("how hot is a kiln?", passages, topN = 5))   // best first
+```
+
 A model that can't run now (not loaded on a server started with `--load explicit`, or not enough memory) throws
 `CapabilityUnavailableException`. The tools turn that into an answer the agent can read.
 
@@ -58,7 +64,7 @@ Capability names match Fornax4j's `GET /v1/models`: `image`, `image_edit`, `spee
 | Image generation | `ImageGeneration` | `POST /v1/images/generations` |
 | Text to speech | `SpeechSynthesis` | `POST /v1/audio/speech` |
 | Speech to text | `Transcription` | `POST /v1/audio/transcriptions` |
-| Reranking | to come | `POST /v1/rerank` ([fornax4j#441](https://github.com/liberation-data/fornax4j/issues/441)) |
+| Reranking | `Reranking` | `POST /v1/rerank` ([fornax4j#441](https://github.com/liberation-data/fornax4j/issues/441), not yet released) |
 | Stem separation | to come | `POST /v1/audio/stems` ([fornax4j#442](https://github.com/liberation-data/fornax4j/issues/442)) |
 | Songs | to come | `POST /v1/audio/songs` ([fornax4j#443](https://github.com/liberation-data/fornax4j/issues/443)) |
 | Image editing | to come | `POST /v1/images/edits` ([fornax4j#444](https://github.com/liberation-data/fornax4j/issues/444)) |

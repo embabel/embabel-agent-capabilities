@@ -41,6 +41,15 @@ class ModelCapabilityTest {
     }
 
     @Test
+    fun `a rerank request needs a query, from 1 to 1000 documents and a positive topN`() {
+        assertThrows<IllegalArgumentException> { RerankRequest(" ", listOf("a")) }
+        assertThrows<IllegalArgumentException> { RerankRequest("q", emptyList()) }
+        assertThrows<IllegalArgumentException> { RerankRequest("q", List(RerankRequest.MAX_DOCUMENTS + 1) { "d" }) }
+        assertThrows<IllegalArgumentException> { RerankRequest("q", listOf("a"), topN = 0) }
+        assertDoesNotThrow { RerankRequest("q", List(RerankRequest.MAX_DOCUMENTS) { "d" }, topN = 5) }
+    }
+
+    @Test
     fun `media needs a MIME type`() {
         assertThrows<IllegalArgumentException> { Media(byteArrayOf(1), " ") }
     }
