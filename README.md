@@ -57,12 +57,23 @@ Capability names match Fornax4j's `GET /v1/models`: `image`, `image_edit`, `spee
 | Image generation | `ImageGeneration` | `POST /v1/images/generations` |
 | Text to speech | `SpeechSynthesis` | `POST /v1/audio/speech` |
 | Speech to text | `Transcription` | `POST /v1/audio/transcriptions` |
-| Reranking, songs, stems, image edits | to come | as Fornax4j adds the routes |
+| Reranking | to come | `POST /v1/rerank` ([fornax4j#441](https://github.com/liberation-data/fornax4j/issues/441)) |
+| Stem separation | to come | `POST /v1/audio/stems` ([fornax4j#442](https://github.com/liberation-data/fornax4j/issues/442)) |
+| Songs | to come | `POST /v1/audio/songs` ([fornax4j#443](https://github.com/liberation-data/fornax4j/issues/443)) |
+| Image editing | to come | `POST /v1/images/edits` ([fornax4j#444](https://github.com/liberation-data/fornax4j/issues/444)) |
 
 ## Build
 
 ```sh
 mvn verify
+```
+
+The unit tests run against a stub server. To also run the live tests against a real Fornax4j server, start one with
+an image, a speech and a transcription model, and give its address:
+
+```sh
+fornax server -m flux2-klein -m kokoro -m whisper-base.en
+FORNAX_URL=http://127.0.0.1:54154 mvn verify     # FORNAX_API_KEY too, if the server has a key
 ```
 
 ## License
