@@ -24,15 +24,17 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.io.IOException
 import java.time.Duration
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** A run's event stream, and the steps the listener reports on it. */
 class RunsTest {
 
     /** A page that keeps each event it's sent, as text. */
-    private class Page : SseEmitter() {
+    private open class Page : SseEmitter() {
         val events = mutableListOf<String>()
         var completed = false
 
@@ -58,6 +60,26 @@ class RunsTest {
         assertTrue("event:step" in page.events[0] && "waiting" in page.events[0], page.events[0])
         assertTrue("event:failed" in page.events[1] && "The chat model is down" in page.events[1], page.events[1])
         assertTrue(page.completed)
+    }
+
+    @Test
+    fun `a page that has gone is sent no more, and the pages still there are sent the end`() {
+        val run = Run()
+        val gone = object : Page() {
+            override fun send(builder: SseEventBuilder): Unit = throw IOException("Broken pipe")
+        }
+        run.subscribe(gone)
+        val page = Page().also(run::subscribe)
+
+        run.step(StepEvent("findIngredients", "running", "qwen3-vl-4b"))
+        run.finished(Meal("photo.png", Request("Soup", "Typed"), Ingredients(emptyList(), null, "No ingredients"),
+            Tips(emptyList(), "No tips"), PlannedRecipe(Recipe("Soup", emptyList(), emptyList(), 10), "Recipe"),
+            DishPicture(null, "No picture"), RecipeAudio(null, "Not read aloud")))
+
+        assertEquals(2, page.events.size, "${page.events}")
+        assertTrue("event:meal" in page.events[1], page.events[1])
+        assertTrue(page.completed)
+        assertFalse(gone.completed, "a page that has gone isn't sent the end")
     }
 
     @Test

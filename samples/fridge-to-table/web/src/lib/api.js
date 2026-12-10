@@ -7,8 +7,20 @@ export async function startRun({ photo, voice, request }) {
   if (voice) form.append('voice', voice, 'request.wav')
   else form.append('request', request ?? '')
   const response = await fetch('api/runs', { method: 'POST', body: form })
-  if (!response.ok) throw new Error(`The run didn't start: ${response.status} ${await response.text()}`)
+  if (!response.ok) throw new Error(`The run didn't start: ${await refusal(response)}`)
   return (await response.json()).id
+}
+
+/** Why the app refused: the message of its JSON error ("The photo is empty"), else the status and body as sent. */
+async function refusal(response) {
+  const body = await response.text()
+  try {
+    const message = JSON.parse(body).message
+    if (message) return message
+  } catch {
+    // not JSON: a proxy's page, say
+  }
+  return `${response.status} ${body}`
 }
 
 /**

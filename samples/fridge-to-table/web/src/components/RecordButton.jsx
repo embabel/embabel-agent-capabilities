@@ -2,7 +2,10 @@ import { useRef, useState } from 'react'
 import { IonButton, IonIcon } from '@ionic/react'
 import { mic } from 'ionicons/icons'
 
-/** Records while held down. Calls onRecorded with the recording, as the browser made it, when let go. */
+/**
+ * Records while held down. Calls onRecorded with the recording, as the browser made it, when let go. Let go before the
+ * microphone opened, nothing is recorded.
+ */
 export default function RecordButton({ onRecorded, disabled }) {
   const recorder = useRef(null)
   const held = useRef(false)
@@ -14,9 +17,14 @@ export default function RecordButton({ onRecorded, disabled }) {
     setProblem(null)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!held.current) {
+        // Let go while the microphone was being opened (or its permission asked): there's nothing to record
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
       const chunks = []
       const media = new MediaRecorder(stream)
-      media.ondataavailable = (event) => chunks.push(event.data)
+      media.ondataavailable = (event) => event.data.size && chunks.push(event.data)
       media.onstop = () => {
         stream.getTracks().forEach((track) => track.stop())
         if (chunks.length) onRecorded(new Blob(chunks, { type: media.mimeType }))
@@ -24,7 +32,6 @@ export default function RecordButton({ onRecorded, disabled }) {
       media.start()
       recorder.current = media
       setRecording(true)
-      if (!held.current) stop() // let go while the microphone was still being opened
     } catch (e) {
       setProblem(window.isSecureContext ? `The microphone isn't available: ${e.message}` : 'The microphone needs the page on HTTPS.')
     }

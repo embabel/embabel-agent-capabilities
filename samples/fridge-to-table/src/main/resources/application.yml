@@ -6,6 +6,9 @@ server:
   port: 8080
 
 spring:
+  web:
+    error:
+      include-message: always   # the page shows why a run was refused ("The photo is empty")
   servlet:
     multipart:
       max-file-size: 20MB

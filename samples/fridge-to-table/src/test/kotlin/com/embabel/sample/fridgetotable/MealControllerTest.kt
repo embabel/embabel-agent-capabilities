@@ -98,6 +98,15 @@ class MealControllerTest {
     }
 
     @Test
+    fun `a refusal says why, for the page to show`() {
+        assertEquals("The photo is empty", client.refusal(photo = ByteArray(0) to "image/png", request = "Anything"))
+        assertTrue(
+            client.refusal(photo = StubFornax.PICTURE to "image/png", voice = "hello".toByteArray() to "text/plain")
+                .startsWith("The voice note must be one of [audio/wav], not text/plain"),
+        )
+    }
+
+    @Test
     fun `an empty voice note is as if the request was typed`() {
         val run = client.start(photo = StubFornax.PICTURE to "image/png", voice = ByteArray(0) to "audio/wav", request = "Soup")
         val events = client.events(run)
@@ -140,7 +149,7 @@ class MealControllerTest {
         val browser = ProcessBuilder("node", "e2e/browser.mjs", "http://127.0.0.1:$port/", photo.toString(), screenshot.toString())
             .directory(web.toFile())
             .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
+            .redirectOutput(log.toFile())
             .start()
         if (!browser.waitFor(2, TimeUnit.MINUTES)) browser.destroyForcibly().waitFor()
         val output = Files.readString(log)

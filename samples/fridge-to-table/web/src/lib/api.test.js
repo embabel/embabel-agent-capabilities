@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { followRun } from './api.js'
+import { followRun, startRun } from './api.js'
 
 /** Stands in for the browser's EventSource: the test plays the server. */
 class FakeEventSource {
@@ -69,5 +69,29 @@ describe('followRun', () => {
     events.fail(FakeEventSource.CLOSED)
 
     expect(handlers.onFailed).toHaveBeenCalledWith({ message: expect.stringContaining('lost track of this run') })
+  })
+})
+
+describe('startRun', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const answering = (status, body) => vi.stubGlobal('fetch', async () => new Response(body, { status }))
+
+  it('answers the run id', async () => {
+    answering(202, JSON.stringify({ id: 'run-1' }))
+
+    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).resolves.toBe('run-1')
+  })
+
+  it("says why the app refused, in the app's words", async () => {
+    answering(415, JSON.stringify({ status: 415, error: 'Unsupported Media Type', message: 'The photo is empty' }))
+
+    await expect(startRun({ photo: new Blob([]), request: 'Soup' })).rejects.toThrow("The run didn't start: The photo is empty")
+  })
+
+  it('shows the status and body when the refusal is not the app’s', async () => {
+    answering(502, 'Bad Gateway')
+
+    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).rejects.toThrow("The run didn't start: 502 Bad Gateway")
   })
 })

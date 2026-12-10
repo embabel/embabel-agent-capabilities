@@ -44,6 +44,10 @@ class RunClient(private val base: String, private val timeout: Duration = Durati
     fun startStatus(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>? = null, request: String? = null) =
         post(photo, voice, request).statusCode()
 
+    /** Why starting a run was refused: the `message` of the app's JSON error. */
+    fun refusal(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>? = null, request: String? = null): String =
+        String(post(photo, voice, request).body()).let { body -> json.readTree(body)["message"]?.asString() ?: error("No message in: $body") }
+
     /** The run's events, read until its last one (a `meal` or `failed`). */
     fun events(run: String): List<Event> {
         val response = http.send(
