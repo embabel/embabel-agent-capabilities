@@ -44,6 +44,18 @@ class DirectoryMediaStoreTest {
     }
 
     @Test
+    fun `keeps pictures as JPEG, GIF and BMP as well as PNG`() {
+        val store = DirectoryMediaStore(directory.resolve("media"))
+
+        listOf(Media.JPEG to ".jpg", Media.GIF to ".gif", Media.BMP to ".bmp").forEach { (type, extension) ->
+            val media = Media(byteArrayOf(4, 2), type)
+            val ref = store.save(media)
+            assertTrue(ref.id.endsWith(extension), ref.id)
+            assertEquals(media, store.load(ref.id))
+        }
+    }
+
+    @Test
     fun `loads nothing for an id it didn't make`() {
         val outside = directory.resolve("secret.wav")
         Files.write(outside, byteArrayOf(9))

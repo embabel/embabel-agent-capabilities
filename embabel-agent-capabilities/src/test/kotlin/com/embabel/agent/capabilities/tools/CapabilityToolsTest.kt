@@ -16,12 +16,16 @@
 package com.embabel.agent.capabilities.tools
 
 import com.embabel.agent.api.tool.Tool
+import com.embabel.agent.capabilities.Box
 import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.DetectedObject
+import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.MediaRef
 import com.embabel.agent.capabilities.MediaStore
+import com.embabel.agent.capabilities.ObjectDetection
 import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcript
@@ -132,5 +136,47 @@ class CapabilityToolsTest {
         assertEquals(ImageRequest("a kiln"), requests.single())
         speak.call("""{"text": "hi"}""")
         assertTrue("heard" in transcribe.call("""{"audioId": "m2"}""").toString())
+    }
+
+    @Test
+    fun `object detection tool finds objects in a saved picture and says where they are`() {
+        val store = MemoryStore()
+        val picture = store.save(Media(byteArrayOf(1), Media.JPEG))
+        var asked: DetectionRequest? = null
+        val tools = ObjectDetectionTools(
+            ObjectDetection { asked = it; listOf(DetectedObject("cup", Box(0.155, 0.297, 0.367, 0.562)), DetectedObject("apple", Box(0.4, 0.5, 0.6, 0.7), 0.9)) },
+            store,
+            "qwen3-vl-4b",
+        )
+
+        val answer = tools.findObjects(picture.id, " cup, apple ,, cup")
+
+        assertEquals("cup: left 16%, top 30%, right 37%, bottom 56%\napple: left 40%, top 50%, right 60%, bottom 70%, score 0.90", answer)
+        assertEquals(DetectionRequest(Media(byteArrayOf(1), Media.JPEG), "qwen3-vl-4b", listOf("cup", "apple")), asked)
+    }
+
+    @Test
+    fun `object detection tool says so when there is no picture, or nothing is found, or the model can't run`() {
+        val store = MemoryStore()
+        val audio = store.save(Media.wav(byteArrayOf(1)))
+        val picture = store.save(Media.png(byteArrayOf(1)))
+
+        assertTrue(ObjectDetectionTools(ObjectDetection { emptyList() }, store).findObjects("nope").startsWith("There is no saved picture"))
+        assertEquals("${audio.id} is audio/wav, not a picture", ObjectDetectionTools(ObjectDetection { emptyList() }, store).findObjects(audio.id))
+        assertEquals("No objects found.", ObjectDetectionTools(ObjectDetection { emptyList() }, store).findObjects(picture.id))
+        val unavailable = ObjectDetectionTools(ObjectDetection { throw CapabilityUnavailableException("model_not_loaded", "qwen3-vl-4b isn't loaded") }, store)
+        assertEquals("Unavailable (model_not_loaded): qwen3-vl-4b isn't loaded", unavailable.findObjects(picture.id))
+    }
+
+    @Test
+    fun `object detection tool is an Embabel tool callable without what to look for`() {
+        val store = MemoryStore()
+        val picture = store.save(Media.png(byteArrayOf(1)))
+        val asked = mutableListOf<DetectionRequest>()
+        val find = Tool.fromInstance(ObjectDetectionTools(ObjectDetection { asked += it; emptyList() }, store)).single()
+
+        assertEquals("find_objects", find.definition.name)
+        find.call("""{"imageId": "${picture.id}"}""")
+        assertEquals(emptyList(), asked.single().lookFor)
     }
 }

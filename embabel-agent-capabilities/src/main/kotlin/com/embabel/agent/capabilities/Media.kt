@@ -39,6 +39,9 @@ class Media(bytes: ByteArray, val mimeType: String) {
     companion object {
         const val PNG = "image/png"
         const val WAV = "audio/wav"
+        const val JPEG = "image/jpeg"
+        const val GIF = "image/gif"
+        const val BMP = "image/bmp"
 
         @JvmStatic fun png(bytes: ByteArray) = Media(bytes, PNG)
 

@@ -159,6 +159,90 @@ data class RerankRequest @JvmOverloads constructor(
 data class RankedDocument(val index: Int, val document: String, val score: Double)
 
 /**
+ * Finds the objects in a picture and where each one is, so they can be named and marked on it.
+ *
+ * A provider may answer with a vision-language model asked for labelled boxes, or with a detection model; callers
+ * don't need to know which.
+ */
+fun interface ObjectDetection : ModelCapability {
+
+    /** What was found, in the order the model gave it; empty when it found nothing. */
+    fun detectObjects(request: DetectionRequest): List<DetectedObject>
+}
+
+/**
+ * @property image the picture, as a PNG, JPEG, GIF or BMP
+ * @property model the model to use, or null for the provider's default
+ * @property lookFor what to look for, such as `cup` or `keyboard`; empty to find every distinct object
+ */
+data class DetectionRequest @JvmOverloads constructor(
+    val image: Media,
+    val model: String? = null,
+    val lookFor: List<String> = emptyList(),
+) {
+    init {
+        require(image.mimeType in PICTURES) { "Objects are found in a PNG, JPEG, GIF or BMP, not ${image.mimeType}" }
+        require(lookFor.size <= MAX_LOOK_FOR) { "Look for at most $MAX_LOOK_FOR things at once, not ${lookFor.size}" }
+        require(lookFor.none(String::isBlank)) { "What to look for can't be blank" }
+    }
+
+    companion object {
+        /** The picture types every provider here can read. */
+        @JvmField val PICTURES = setOf(Media.PNG, Media.JPEG, Media.GIF, Media.BMP)
+
+        const val MAX_LOOK_FOR = 20
+    }
+}
+
+/**
+ * One object found in a picture.
+ *
+ * @property label what it is, in the model's words
+ * @property box where it is
+ * @property score the model's confidence from 0 to 1, or null when it doesn't give one (a vision-language model doesn't)
+ */
+data class DetectedObject @JvmOverloads constructor(
+    val label: String,
+    val box: Box,
+    val score: Double? = null,
+) {
+    init {
+        require(label.isNotBlank()) { "An object needs a label" }
+        require(score == null || score in 0.0..1.0) { "A score is from 0 to 1, not $score" }
+    }
+}
+
+/**
+ * A rectangle in a picture, as fractions of its width and height from the top left corner, so it can be drawn over
+ * the picture at any size.
+ */
+data class Box(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+
+    init {
+        require(left in 0.0..1.0 && top in 0.0..1.0 && right in 0.0..1.0 && bottom in 0.0..1.0) {
+            "A box is in fractions from 0 to 1, not ($left, $top, $right, $bottom)"
+        }
+        require(left < right && top < bottom) { "A box has a positive width and height, not ($left, $top, $right, $bottom)" }
+    }
+}
+
+/**
+ * The objects as an agent reads them: each label and where it is, in percent of the picture's width and height.
+ * One line per object, so a model can count and refer to them.
+ */
+fun List<DetectedObject>.describe(): String =
+    if (isEmpty()) "No objects found."
+    else joinToString("\n") { found ->
+        val box = found.box
+        val score = found.score?.let { ", score %.2f".format(it) } ?: ""
+        "%s: left %d%%, top %d%%, right %d%%, bottom %d%%%s".format(
+            found.label, percent(box.left), percent(box.top), percent(box.right), percent(box.bottom), score,
+        )
+    }
+
+private fun percent(fraction: Double) = Math.round(fraction * 100).toInt()
+
+/**
  * Thrown when a capability's model can't run now, for a reason that a caller (or an agent) can act on:
  * it isn't loaded, or there isn't the memory to load it. Retrying the same call won't help until that changes.
  *

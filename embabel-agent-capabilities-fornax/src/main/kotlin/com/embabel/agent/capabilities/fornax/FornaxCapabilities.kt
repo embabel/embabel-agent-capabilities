@@ -19,10 +19,13 @@ import com.embabel.agent.capabilities.Availability
 import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityUnavailableException
 import com.embabel.agent.capabilities.CapableModel
+import com.embabel.agent.capabilities.DetectedObject
+import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.ModelSource
+import com.embabel.agent.capabilities.ObjectDetection
 import com.embabel.agent.capabilities.RankedDocument
 import com.embabel.agent.capabilities.RerankRequest
 import com.embabel.agent.capabilities.Reranking
@@ -43,29 +46,42 @@ import java.net.http.HttpResponse.BodyHandlers
 import java.time.Duration
 import java.util.Base64
 import java.util.UUID
+import java.util.function.Supplier
 
 /**
- * A Fornax4j server's images, speech, transcription and reranking, and its list of models.
+ * A Fornax4j server's images, speech, transcription, reranking and object detection, and its list of models.
  *
  * One provider, several capabilities: this implements each one the server offers. It talks to the server's
  * OpenAI-compatible routes (`/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`) and its
  * `/v1/rerank`, in the shape llama-server, Jina and Cohere use, and reads `GET /v1/models` for what each model can do
- * and whether it is loaded.
+ * and whether it is loaded. Objects are found by a vision model on `/v1/chat/completions`, asked for labelled boxes
+ * ([VisionGrounding]).
  *
  * A model that can't run now (409 `model_not_loaded` on a server started with `--load explicit`, or 409
  * `insufficient_memory`) is a [CapabilityUnavailableException]. Any other error answer is a [FornaxException].
  *
  * @param url the server's address, such as `http://127.0.0.1:54154`
- * @param apiKey the server's key, or null if it has none
+ * @param apiKey the server's key, asked before each call, or null if it has none; a server that is restarted with a
+ *   new key is then reached without making this again
  * @param requestTimeout how long one call may take; an image or a long transcription can take minutes
  */
-class FornaxCapabilities @JvmOverloads constructor(
+class FornaxCapabilities(
     url: URI,
-    private val apiKey: String? = null,
+    private val apiKey: Supplier<String?>,
     private val requestTimeout: Duration = Duration.ofMinutes(10),
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
     private val json: ObjectMapper = jacksonObjectMapper(),
-) : ImageGeneration, SpeechSynthesis, Transcription, Reranking, ModelSource {
+) : ImageGeneration, SpeechSynthesis, Transcription, Reranking, ObjectDetection, ModelSource {
+
+    /** A server with one key for its lifetime, or none. */
+    @JvmOverloads
+    constructor(
+        url: URI,
+        apiKey: String? = null,
+        requestTimeout: Duration = Duration.ofMinutes(10),
+        http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+        json: ObjectMapper = jacksonObjectMapper(),
+    ) : this(url, Supplier { apiKey }, requestTimeout, http, json)
 
     private val base: URI = URI.create(url.toString().trimEnd('/') + "/")
 
@@ -140,6 +156,24 @@ class FornaxCapabilities @JvmOverloads constructor(
             .sortedByDescending { it.score }
     }
 
+    override fun detectObjects(request: DetectionRequest): List<DetectedObject> {
+        val picture = "data:${request.image.mimeType};base64," + Base64.getEncoder().encodeToString(request.image.bytes)
+        val body = json.createObjectNode().apply {
+            request.model?.let { put("model", it) }
+            put("temperature", 0)
+            put("max_tokens", VisionGrounding.MAX_TOKENS)
+            putArray("messages").addObject().apply {
+                put("role", "user")
+                putArray("content").apply {
+                    addObject().put("type", "image_url").putObject("image_url").put("url", picture)
+                    addObject().put("type", "text").put("text", VisionGrounding.prompt(request.lookFor))
+                }
+            }
+        }
+        val answer = send(post("v1/chat/completions", body)).path("choices").path(0).path("message").path("content")
+        return VisionGrounding.objects(answer.textOrNull().orEmpty(), json)
+    }
+
     override fun toString() = "FornaxCapabilities($base)"
 
     private fun capableModel(model: JsonNode): CapableModel? {
@@ -165,7 +199,7 @@ class FornaxCapabilities @JvmOverloads constructor(
             .build()
 
     private fun authorized(builder: HttpRequest.Builder) = builder.timeout(requestTimeout).apply {
-        apiKey?.let { header("Authorization", "Bearer $it") }
+        apiKey.get()?.takeIf(String::isNotBlank)?.let { header("Authorization", "Bearer $it") }
     }
 
     private fun send(request: HttpRequest): JsonNode = json.readTree(sendForBytes(request))

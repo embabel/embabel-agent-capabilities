@@ -17,14 +17,17 @@ package com.embabel.agent.capabilities.tools
 
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.MediaRef
 import com.embabel.agent.capabilities.MediaStore
+import com.embabel.agent.capabilities.ObjectDetection
 import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
+import com.embabel.agent.capabilities.describe
 
 /*
  * Agent tools, one class per capability, so an application offers only the ones it has.
@@ -59,7 +62,7 @@ class ImageTools @JvmOverloads constructor(
             count = (count ?: 1).coerceIn(1, MAX_IMAGES_PER_CALL),
         )
         val saved = images.generateImages(request).map(store::save)
-        "Saved ${saved.size} image(s): ${saved.describe()}"
+        "Saved ${saved.size} image(s): ${saved.ids()}"
     }
 
     private companion object {
@@ -81,7 +84,7 @@ class SpeechTools @JvmOverloads constructor(
         @LlmTool.Param("A voice name the speech model knows (default: its own)", required = false) voice: String? = null,
     ): String = unlessUnavailable {
         val saved = store.save(speech.speak(SpeechRequest(text = text, model = model, voice = voice)))
-        "Saved speech: ${listOf(saved).describe()}"
+        "Saved speech: ${listOf(saved).ids()}"
     }
 }
 
@@ -104,7 +107,35 @@ class TranscriptionTools @JvmOverloads constructor(
     }
 }
 
-private fun List<MediaRef>.describe() = joinToString { ref ->
+/** Lets an agent find the objects in a saved picture, and where each one is. */
+class ObjectDetectionTools @JvmOverloads constructor(
+    private val detection: ObjectDetection,
+    private val store: MediaStore,
+    private val model: String? = null,
+) {
+
+    @LlmTool(
+        name = "find_objects",
+        description = "Find the objects in a saved picture (a PNG, JPEG, GIF or BMP), by the id it was saved under. " +
+            "Returns each object's label and its box, in percent of the picture's width and height.",
+    )
+    fun findObjects(
+        @LlmTool.Param("The id of the saved picture") imageId: String,
+        @LlmTool.Param("What to look for, separated by commas, such as: cup, keyboard (default: every distinct object)", required = false)
+        lookFor: String? = null,
+    ): String = unlessUnavailable {
+        val image = store.load(imageId) ?: return@unlessUnavailable "There is no saved picture with id $imageId"
+        if (image.mimeType !in DetectionRequest.PICTURES) return@unlessUnavailable "$imageId is ${image.mimeType}, not a picture"
+        detection.detectObjects(DetectionRequest(image, model, lookingFor(lookFor))).describe()
+    }
+
+    private companion object {
+        fun lookingFor(lookFor: String?): List<String> =
+            lookFor.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct().take(DetectionRequest.MAX_LOOK_FOR)
+    }
+}
+
+private fun List<MediaRef>.ids() = joinToString { ref ->
     ref.id + (ref.location?.let { " ($it)" } ?: "")
 }
 
