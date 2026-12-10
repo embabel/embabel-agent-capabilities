@@ -67,7 +67,8 @@ The sample has no login. Expose it only to your own devices.
   photo with [`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera), and shows the server address screen. In
   a browser it calls its own origin and uses `<input capture>` for the photo.
 - The voice note is recorded by the page, as in a browser. Android asks for the microphone the first time.
-- The app asks for the camera, the microphone and the internet, nothing else.
+- The app asks for the camera, the microphone and the internet, nothing else. (Capacitor also uses
+  `MODIFY_AUDIO_SETTINGS` with the microphone, a permission Android grants without asking.)
 
 `android/` is Capacitor's Android project, as `npx cap add android` made it, with these changes:
 
