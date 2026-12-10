@@ -4,7 +4,7 @@ Take a photo of your fridge and say or type what you'd like. Fridge to Table fin
 draws the dish and reads the recipe aloud. One [Embabel](https://github.com/embabel/embabel-agent) agent does it, using
 every capability in this library.
 
-![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.png)
+![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.jpg)
 
 ## What it does
 
