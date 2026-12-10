@@ -28,6 +28,16 @@ describe('ServerScreen', () => {
     expect(savedServer()).toBeNull()
   })
 
+  it('takes the complaint away once the address is edited', () => {
+    const { container } = render(<ServerScreen current={null} onSaved={vi.fn()} />)
+    press(container, 'Use this server')
+    expect(container.querySelector('[role=alert]')).not.toBeNull()
+
+    type(container, 'https://kitchen.example.ts.net')
+
+    expect(container.querySelector('[role=alert]')).toBeNull()
+  })
+
   it('remembers the address given, and hands it over', () => {
     const onSaved = vi.fn()
     const { container } = render(<ServerScreen current={null} onSaved={onSaved} />)
