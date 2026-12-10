@@ -218,6 +218,26 @@ class FridgeToTableAgentTest {
     }
 
     @Test
+    fun `the recipe is told whether nothing was asked or the voice note couldn't be written down`() {
+        val agent = agent(StubFornax(notLoaded = setOf("/v1/audio/transcriptions")))
+        fun prompt(request: Request) = FakeOperationContext().run {
+            expectResponse(omelette.recipe)
+            agent.planRecipe(request, eggsAndSpinach, Tips(emptyList(), "Tips"), this)
+            llmInvocations.single().prompt
+        }
+
+        val unheard = agent.transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
+
+        assertFalse(unheard.ran)
+        val notWrittenDown = prompt(unheard)
+        assertTrue("They asked by voice, but it couldn't be written down." in notWrittenDown, notWrittenDown)
+        val nothingAsked = prompt(Request("", "Typed"))
+        assertTrue("They didn't ask for anything in particular." in nothingAsked, nothingAsked)
+        assertFalse("They asked: They" in nothingAsked, nothingAsked)
+        assertTrue("They asked: Soup" in prompt(Request("Soup", "Typed")))
+    }
+
+    @Test
     fun `the meal is everything the steps made`() {
         val request = Request("Something quick", "Typed")
         val tips = Tips(emptyList(), "No tips", ran = false)
