@@ -24,6 +24,20 @@ Next, as the library catches up with routes Fornax4j already serves: image editi
 ([fornax4j#751](https://github.com/liberation-data/fornax4j/issues/751)) will let faster detection models fill
 `ObjectDetection` with no change to the agent.
 
+## Try it: the sample
+
+[Fridge to Table](samples/fridge-to-table) turns a photo of your fridge and a request, typed or spoken, into a meal,
+with one Embabel agent that uses every capability:
+
+1. Transcription writes down your voice note.
+2. Object detection finds and boxes the ingredients.
+3. Reranking picks the most relevant tips from the sample's cooking notes.
+4. The chat model plans a recipe.
+5. Image generation draws the dish.
+6. Speech reads the recipe aloud.
+
+Every model runs on your computer through Fornax4j, except the chat model, which can be any model Embabel supports.
+
 ## Use
 
 ```xml

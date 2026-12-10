@@ -1,0 +1,105 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.capabilities.DetectedObject
+import com.embabel.agent.capabilities.Media
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonPropertyDescription
+
+/*
+ * What the agent works with. The inputs come from the person using it; each action adds one more.
+ */
+
+/** The photo of what's in the fridge. [id] is where it's kept in the MediaStore. */
+class FridgePhoto(@get:JsonIgnore val picture: Media, val id: String)
+
+/** A spoken request, still to be written down. */
+class VoiceNote(@get:JsonIgnore val audio: Media)
+
+/**
+ * What a step did, as the page shows it: "Ingredients found by qwen3-vl-4b, on this computer".
+ *
+ * @property ran false when the step's model was missing or couldn't run, and [note] says why
+ */
+interface StepOutcome {
+    val note: String
+    val ran: Boolean
+}
+
+/** What the person asked for, typed or written down from their voice note. Blank when they asked for nothing. */
+data class Request(val text: String, override val note: String, override val ran: Boolean = true) : StepOutcome
+
+/**
+ * The ingredients in the photo, with where each one is.
+ *
+ * @property markedPhotoId the photo with a labelled box round each ingredient, in the MediaStore; null when none were found
+ */
+data class Ingredients(
+    val found: List<DetectedObject>,
+    val markedPhotoId: String?,
+    override val note: String,
+    override val ran: Boolean = true,
+) : StepOutcome {
+
+    /** Each kind of ingredient once, in the order first found. */
+    @get:JsonIgnore
+    val names: List<String> get() = found.map { it.label }.distinct()
+}
+
+/** The cooking notes that best fit the request and the ingredients, best first. */
+data class Tips(val chosen: List<String>, override val note: String, override val ran: Boolean = true) : StepOutcome
+
+/** A recipe, as the chat model writes it. */
+data class Recipe(
+    @field:JsonPropertyDescription("The dish's name, short")
+    val title: String,
+    @field:JsonPropertyDescription("The ingredients used, each with its amount, such as: 2 eggs")
+    val ingredients: List<String>,
+    @field:JsonPropertyDescription("The method, one short step per entry, in order")
+    val steps: List<String>,
+    @field:JsonPropertyDescription("Minutes from start to table")
+    val minutes: Int,
+) {
+    /** The recipe as it is read aloud. */
+    fun spoken(): String = buildString {
+        append("$title. Ready in about $minutes minutes. ")
+        append("You will need: ${ingredients.joinToString(", ")}. ")
+        steps.forEachIndexed { i, step -> append("Step ${i + 1}. $step ") }
+    }.trim()
+}
+
+/** The recipe and who wrote it. */
+data class PlannedRecipe(val recipe: Recipe, override val note: String) : StepOutcome {
+    override val ran get() = true
+}
+
+/** A picture of the finished dish, in the MediaStore; [id] is null when none could be made. */
+data class DishPicture(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
+
+/** The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read. */
+data class RecipeAudio(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
+
+/** Everything the agent made: the goal. */
+data class Meal(
+    val photoId: String,
+    val request: Request,
+    val ingredients: Ingredients,
+    val tips: Tips,
+    val recipe: PlannedRecipe,
+    val picture: DishPicture,
+    val audio: RecipeAudio,
+)

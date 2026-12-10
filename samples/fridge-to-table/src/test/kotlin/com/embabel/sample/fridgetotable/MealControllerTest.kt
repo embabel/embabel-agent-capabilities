@@ -1,0 +1,141 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The whole app over HTTP, against a stub Fornax4j server that also stands in for the chat model (the `local`
+ * profile, as when every model is on the server).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("local")
+class MealControllerTest {
+
+    @LocalServerPort
+    var port = 0
+
+    private val client by lazy { RunClient("http://127.0.0.1:$port") }
+
+    @Test
+    fun `a typed request runs every step but transcription, and streams each one`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", request = "Something quick")
+        val events = client.events(run)
+
+        val finalSteps = events.filter { it.name == "step" }.associate { it.json["step"].asString() to it.json }
+        assertEquals("skipped", finalSteps.getValue("transcribeRequest")["state"].asString())
+        for (step in listOf("findIngredients", "pickTips", "planRecipe", "drawDish", "readAloud"))
+            assertEquals("done", finalSteps.getValue(step)["state"].asString(), "$step: ${finalSteps[step]}")
+        assertEquals("Ingredients found by qwen3-vl-4b, on this computer", finalSteps.getValue("findIngredients")["note"].asString())
+        assertEquals("Recipe written by stub-chat", finalSteps.getValue("planRecipe")["note"].asString())
+
+        val meal = events.last().also { assertEquals("meal", it.name) }.json
+        assertEquals("Something quick", meal["request"]["text"].asString())
+        assertEquals("Spinach and cheddar omelette", meal["recipe"]["recipe"]["title"].asString())
+        assertEquals(2, meal["ingredients"]["found"].size())
+        assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
+        assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
+        assertEquals("image/png", client.media(meal["photoId"].asString()))
+    }
+
+    @Test
+    fun `a voice note is written down first`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", voice = StubFornax.WAV to "audio/wav")
+        val events = client.events(run)
+
+        val transcribed = events.filter { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.map { it.json["state"].asString() }
+        assertEquals(listOf("waiting", "running", "done"), transcribed)
+        assertEquals(StubFornax.HEARD, events.last().json["request"]["text"].asString())
+    }
+
+    @Test
+    fun `a photo that isn't a picture is refused`() {
+        val status = client.startStatus(photo = "hello".toByteArray() to "text/plain", request = "Anything")
+
+        assertEquals(415, status)
+    }
+
+    @Test
+    fun `an unknown run or media is not found`() {
+        assertEquals(404, client.status("/api/runs/nope/events"))
+        assertEquals(404, client.status("/api/media/nope.png"))
+    }
+
+    @Test
+    fun `the step events name each model before it runs`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", request = "Soup")
+        val waiting = client.events(run).filter { it.name == "step" && it.json["state"].asString() == "waiting" }
+
+        assertEquals(
+            listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "flux2-klein", "kokoro"),
+            waiting.map { it.json["model"].asString().substringBefore(',') },
+        )
+        assertTrue(waiting.first().json["model"].asString().endsWith(", on this computer"))
+    }
+
+    /**
+     * The page itself, in a headless Chrome at a phone's size: a photo from a file and a typed request. Runs once the
+     * page is built and its packages are installed (`npm ci && npm run build` in `web`), and is skipped before.
+     */
+    @Test
+    fun `the page plans a meal in a headless browser`() {
+        val web = Path.of("web")
+        assumeTrue(Files.isDirectory(web.resolve("node_modules/playwright-core")), "the page's packages aren't installed")
+        assumeTrue(javaClass.getResource("/static/index.html") != null, "the page isn't built")
+        val photo = Path.of(checkNotNull(javaClass.getResource("/fridge.jpg")).toURI())
+        val screenshot = Path.of("target", "page.png").toAbsolutePath()
+        val log = Path.of("target", "page.log").toAbsolutePath()
+
+        val browser = ProcessBuilder("node", "e2e/browser.mjs", "http://127.0.0.1:$port/", photo.toString(), screenshot.toString())
+            .directory(web.toFile())
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
+            .start()
+        if (!browser.waitFor(2, TimeUnit.MINUTES)) browser.destroyForcibly().waitFor()
+        val output = Files.readString(log)
+
+        assumeTrue(browser.exitValue() != 2, output)   // no Chrome or Chromium here
+        assertEquals(0, browser.exitValue(), output)
+    }
+
+    companion object {
+        private val fornax = StubFornax()
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun fornax(registry: DynamicPropertyRegistry) {
+            registry.add("embabel.capabilities.fornax.url") { fornax.url.toString() }
+            registry.add("embabel.models.default-llm") { "stub-chat" }
+            registry.add("embabel.capabilities.media-directory") { System.getProperty("java.io.tmpdir") + "/fridge-to-table-test" }
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun stop() = fornax.close()
+    }
+}

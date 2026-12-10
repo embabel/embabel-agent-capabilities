@@ -1,0 +1,31 @@
+// The app's HTTP API: start a run, follow its events, fetch what it made.
+
+/** Starts a run with a photo, and a voice note (a WAV blob) or a typed request. Answers the run's id. */
+export async function startRun({ photo, voice, request }) {
+  const form = new FormData()
+  form.append('photo', photo)
+  if (voice) form.append('voice', voice, 'request.wav')
+  else form.append('request', request ?? '')
+  const response = await fetch('api/runs', { method: 'POST', body: form })
+  if (!response.ok) throw new Error(`The run didn't start: ${response.status} ${await response.text()}`)
+  return (await response.json()).id
+}
+
+/**
+ * Follows a run's events: onStep for each change of a step, then onMeal or onFailed once.
+ * Answers a function that stops following.
+ */
+export function followRun(id, { onStep, onMeal, onFailed }) {
+  const events = new EventSource(`api/runs/${id}/events`)
+  const last = (handler) => (event) => {
+    events.close()
+    handler(JSON.parse(event.data))
+  }
+  events.addEventListener('step', (event) => onStep(JSON.parse(event.data)))
+  events.addEventListener('meal', last(onMeal))
+  events.addEventListener('failed', last(onFailed))
+  return () => events.close()
+}
+
+/** Where a picture or recording the run saved can be fetched. */
+export const mediaUrl = (id) => `api/media/${encodeURIComponent(id)}`

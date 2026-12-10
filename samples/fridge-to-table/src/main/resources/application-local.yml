@@ -1,0 +1,17 @@
+# Every model on the Fornax4j server, the chat model too: SPRING_PROFILES_ACTIVE=local
+
+spring:
+  autoconfigure:
+    exclude: com.embabel.agent.autoconfigure.models.openai.AgentOpenAiAutoConfiguration
+
+embabel:
+  models:
+    default-llm: ${CHAT_MODEL:qwen3-4b}
+  agent:
+    platform:
+      models:
+        openai:
+          custom:
+            base-url: ${embabel.capabilities.fornax.url}/v1
+            api-key: ${FORNAX_API_KEY:none}   # a server without a key takes any
+            models: ${embabel.models.default-llm}

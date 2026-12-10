@@ -1,0 +1,118 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.api.invocation.AgentInvocation
+import com.embabel.agent.capabilities.DetectionRequest
+import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.MediaStore
+import com.embabel.agent.core.AgentPlatform
+import com.embabel.agent.core.ProcessOptions
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
+import org.springframework.web.server.ResponseStatusException
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.time.Duration
+
+/**
+ * The agent over HTTP.
+ *
+ * - `POST /api/runs` starts a run: a `photo` (PNG, JPEG, GIF or BMP), and a `voice` note (WAV) or a typed `request`.
+ *   It answers `{"id": ...}` at once.
+ * - `GET /api/runs/{id}/events` streams the run's progress ([Run]).
+ * - `GET /api/media/{id}` serves a picture or a recording the run saved.
+ */
+@RestController
+@RequestMapping("/api")
+class MealController(
+    private val platform: AgentPlatform,
+    private val store: MediaStore,
+    private val models: Models,
+    private val runs: Runs,
+) {
+
+    private val logger = LoggerFactory.getLogger(MealController::class.java)
+
+    @PostMapping("/runs", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun start(
+        @RequestParam photo: MultipartFile,
+        @RequestParam(required = false) voice: MultipartFile?,
+        @RequestParam(required = false) request: String?,
+    ): ResponseEntity<Map<String, String>> {
+        val picture = media(photo, DetectionRequest.PICTURES, "photo")
+        val spoken = voice?.takeUnless(MultipartFile::isEmpty)?.let { media(it, setOf(Media.WAV), "voice note") }
+        val fridge = FridgePhoto(picture, store.save(picture).id)
+
+        val run = runs.start()
+        val steps = models.bySteps()
+        steps.forEach { (step, model) -> run.step(StepEvent(step, "waiting", model)) }
+        val asked: Any = spoken?.let(::VoiceNote) ?: Request(request.orEmpty().trim(), "Typed").also {
+            run.step(StepEvent(TRANSCRIBE, "skipped", steps.getValue(TRANSCRIBE), "Typed, so there was nothing to write down"))
+        }
+
+        AgentInvocation.builder(platform)
+            .options(ProcessOptions(listeners = listOf(StepListener(run, steps))))
+            .build(Meal::class.java)
+            .runAsync(fridge, asked)
+            .whenComplete { process, failure ->
+                val meal = process?.last(Meal::class.java)
+                if (meal != null) run.finished(meal)
+                else {
+                    logger.warn("Run {} made no meal", run.id, failure)
+                    run.failed(failure?.message ?: "The agent stopped without a meal")
+                }
+            }
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(mapOf("id" to run.id))
+    }
+
+    @GetMapping("/runs/{id}/events", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun events(@PathVariable id: String): SseEmitter {
+        val run = runs[id] ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No run $id")
+        return SseEmitter(EVENTS_TIMEOUT.toMillis()).also(run::subscribe)
+    }
+
+    @GetMapping("/media/{id}")
+    fun media(@PathVariable id: String): ResponseEntity<ByteArray> {
+        val media = store.load(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No media $id")
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(media.mimeType)).body(media.bytes)
+    }
+
+    private fun media(file: MultipartFile, types: Set<String>, what: String): Media {
+        val type = file.contentType?.substringBefore(';')?.trim()?.lowercase()?.let { ALIASES[it] ?: it }
+        if (file.isEmpty || type !in types)
+            throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The $what must be one of $types, not $type")
+        return Media(file.bytes, type!!)
+    }
+
+    private companion object {
+        const val TRANSCRIBE = "transcribeRequest"
+
+        /** Other names browsers give the same types. */
+        val ALIASES = mapOf("image/jpg" to Media.JPEG, "audio/x-wav" to Media.WAV, "audio/wave" to Media.WAV)
+
+        /** Long enough for a cold start of every model. */
+        val EVENTS_TIMEOUT: Duration = Duration.ofMinutes(15)
+    }
+}

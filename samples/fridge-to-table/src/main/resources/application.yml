@@ -1,0 +1,30 @@
+# Fridge to Table. The models are on a Fornax4j server; the chat model is a hosted one (set OPENAI_API_KEY),
+# unless the "local" profile is on (application-local.yml).
+
+server:
+  address: 127.0.0.1   # this computer only: the sample has no login
+  port: 8080
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  autoconfigure:
+    # The chat model comes from OpenAI itself, not an OpenAI-compatible server
+    exclude: com.embabel.agent.autoconfigure.models.openai.custom.AgentOpenAiCustomAutoConfiguration
+
+embabel:
+  capabilities:
+    fornax:
+      url: ${FORNAX_URL:http://127.0.0.1:54154}
+      api-key: ${FORNAX_API_KEY:}
+
+# The model for each step. A step with none set (here, the reranker) uses the readiest one on the server that can do it.
+fridge-to-table:
+  models:
+    chat: ${embabel.models.default-llm}
+    detection: qwen3-vl-4b
+    transcription: whisper-base.en
+    image: flux2-klein
+    speech: kokoro

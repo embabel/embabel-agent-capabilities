@@ -29,6 +29,7 @@
         <module>embabel-agent-capabilities-fornax</module>
         <module>embabel-agent-capabilities-autoconfigure</module>
         <module>embabel-agent-starter-capabilities</module>
+        <module>samples/fridge-to-table</module>
     </modules>
 
     <properties>

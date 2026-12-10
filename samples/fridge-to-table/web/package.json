@@ -1,0 +1,28 @@
+{
+  "name": "fridge-to-table-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The Fridge to Table page, built into the Spring Boot app's static resources",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@ionic/react": "^9.1.0",
+    "ionicons": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.1.0",
+    "playwright-core": "^1.66.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

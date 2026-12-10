@@ -1,0 +1,71 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.test.context.ActiveProfiles
+import java.time.Duration
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The whole flow against a real Fornax4j server, when `FORNAX_URL` is set: the bundled photo and voice note in, a
+ * meal out. Every model is on the server, the chat model too (the `local` profile; `CHAT_MODEL`, default `qwen3-4b`):
+ *
+ * ```
+ * fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein -m qwen3-4b \
+ *     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
+ * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
+ * ```
+ */
+@EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("local")
+class FridgeToTableIT {
+
+    @LocalServerPort
+    var port = 0
+
+    @Test
+    fun `a photo of the fridge and a voice note become a meal`() {
+        val client = RunClient("http://127.0.0.1:$port", Duration.ofMinutes(15))
+        val photo = checkNotNull(javaClass.getResource("/fridge.jpg")).readBytes()
+        val voice = checkNotNull(javaClass.getResource("/request.wav")).readBytes()
+
+        val events = client.events(client.start(photo to "image/jpeg", voice = voice to "audio/wav"))
+
+        val last = events.last()
+        assertEquals("meal", last.name, "the run ended with ${last.json}")
+        val steps = events.filter { it.name == "step" }.associate { it.json["step"].asString() to it.json }
+        for (step in Step.entries) assertEquals("done", steps.getValue(step.action)["state"].asString(), "${step.action}: ${steps[step.action]}")
+
+        val meal = last.json
+        assertTrue("vegetarian" in meal["request"]["text"].asString().lowercase(), "heard ${meal["request"]}")
+        val labels = meal["ingredients"]["found"].values().map { it["label"].asString() }
+        for (expected in listOf("egg", "tomato", "lemon")) assertTrue(labels.any { it.contains(expected) }, "found $labels")
+        assertEquals(3, meal["tips"]["chosen"].size())
+        val recipe = meal["recipe"]["recipe"]
+        assertTrue(recipe["title"].asString().isNotBlank() && recipe["steps"].size() > 0, "wrote $recipe")
+        assertEquals("image/png", client.media(meal["ingredients"]["markedPhotoId"].asString()))
+        assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
+        assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
+        println(events.filter { it.name == "step" && it.json["state"].asString() == "done" }.joinToString("\n") { it.json["note"].asString() })
+        println(meal)
+    }
+}
