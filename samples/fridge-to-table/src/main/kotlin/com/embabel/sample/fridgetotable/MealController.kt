@@ -104,7 +104,8 @@ class MealController(
 
     private fun media(file: MultipartFile, types: Set<String>, what: String): Media {
         val type = file.contentType?.substringBefore(';')?.trim()?.lowercase()?.let { ALIASES[it] ?: it }
-        if (file.isEmpty || type !in types)
+        if (file.isEmpty) throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The $what is empty")
+        if (type !in types)
             throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The $what must be one of $types, not $type")
         return Media(file.bytes, type!!)
     }

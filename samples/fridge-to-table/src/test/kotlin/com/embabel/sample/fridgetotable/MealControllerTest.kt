@@ -90,6 +90,23 @@ class MealControllerTest {
     }
 
     @Test
+    fun `an empty photo or voice note is refused, and a browser's other names for a type are accepted`() {
+        assertEquals(415, client.startStatus(photo = ByteArray(0) to "image/png", request = "Anything"))
+        assertEquals(415, client.startStatus(photo = StubFornax.PICTURE to "image/png", voice = "hello".toByteArray() to "text/plain"))
+        assertEquals(202, client.startStatus(photo = StubFornax.PICTURE to "image/png", voice = StubFornax.WAV to "audio/x-wav"))
+        assertEquals(202, client.startStatus(photo = StubFornax.PICTURE to "IMAGE/PNG; charset=binary", request = "Anything"))
+    }
+
+    @Test
+    fun `an empty voice note is as if the request was typed`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", voice = ByteArray(0) to "audio/wav", request = "Soup")
+        val events = client.events(run)
+
+        assertEquals("skipped", events.last { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.json["state"].asString())
+        assertEquals("Soup", events.last().json["request"]["text"].asString())
+    }
+
+    @Test
     fun `an unknown run or media is not found`() {
         assertEquals(404, client.status("/api/runs/nope/events"))
         assertEquals(404, client.status("/api/media/nope.png"))

@@ -1,0 +1,82 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import java.net.URI
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** How each step's model is chosen and named. */
+class ModelsTest {
+
+    private var fornax = StubFornax()
+
+    @AfterEach
+    fun stop() = fornax.close()
+
+    private val choices = ModelChoices(chat = "a-hosted-model", detection = "qwen3-vl-4b", image = "not-on-the-server")
+
+    private fun models(url: URI? = fornax.url, choices: ModelChoices = this.choices) =
+        Models(choices, CapabilityRegistry(listOf(FornaxCapabilities(fornax.url))), url)
+
+    @Test
+    fun `a chosen model on the server is named with where it runs`() {
+        assertEquals(Models.Choice("qwen3-vl-4b", "qwen3-vl-4b, on this computer", null), models().forStep(Step.FIND))
+    }
+
+    @Test
+    fun `a step with no model chosen uses the server's readiest one`() {
+        assertEquals(Models.Choice("kokoro", "kokoro, on this computer", null), models().forStep(Step.READ))
+    }
+
+    @Test
+    fun `a chosen model the server lacks is not used, and says so`() {
+        assertEquals(Models.Choice(null, "not-on-the-server", "not-on-the-server isn't on the Fornax4j server"), models().forStep(Step.DRAW))
+    }
+
+    @Test
+    fun `a step the server has no model for says so`() {
+        fornax.close()
+        fornax = StubFornax(models = emptyMap())
+
+        val choice = models().forStep(Step.TIPS)
+
+        assertNull(choice.model)
+        assertEquals("none", choice.named)
+        assertEquals("there is no rerank model on the Fornax4j server", choice.whyNot)
+    }
+
+    @Test
+    fun `the chat model is the one chosen, named by where it runs only if the server serves it`() {
+        assertEquals(Models.Choice("a-hosted-model", "a-hosted-model", null), models().forStep(Step.PLAN))
+        assertEquals("kokoro, on this computer", models().named("kokoro"))
+    }
+
+    @Test
+    fun `models on another computer, or at no known address, are named so`() {
+        assertEquals("kokoro, on example.org", models(URI.create("http://example.org:54154")).named("kokoro"))
+        assertEquals("kokoro, on the Fornax4j server", models(null).named("kokoro"))
+    }
+
+    @Test
+    fun `every step is named by its action`() {
+        assertEquals(Step.entries.map { it.action }, models().bySteps().keys.toList())
+    }
+}

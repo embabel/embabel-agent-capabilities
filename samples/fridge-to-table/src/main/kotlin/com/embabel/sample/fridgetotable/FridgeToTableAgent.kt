@@ -94,7 +94,7 @@ class FridgeToTableAgent(
             """
             Plan one dish for a home cook.
             ${request.text.ifBlank { "They didn't ask for anything in particular." }.let { "They asked: $it" }}
-            In their fridge: ${ingredients.names.joinToString(", ").ifEmpty { "unknown (the photo couldn't be read)" }}.
+            In their fridge: ${ingredients.names.joinToString(", ").ifEmpty { if (ingredients.ran) "nothing that could be recognised" else "unknown (the photo couldn't be read)" }}.
             Use mostly what's in the fridge, plus common pantry staples such as oil, salt, flour and spices.
             ${if (tips.chosen.isEmpty()) "" else "Where they fit, follow these notes:\n" + tips.chosen.joinToString("\n") { "- $it" }}
             Keep it to at most eight short steps.

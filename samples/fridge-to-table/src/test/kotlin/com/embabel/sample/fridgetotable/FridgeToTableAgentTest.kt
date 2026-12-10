@@ -187,6 +187,37 @@ class FridgeToTableAgentTest {
     }
 
     @Test
+    fun `a photo with nothing recognisable has no marked photo, and the recipe isn't told the photo was unreadable`() {
+        val agent = agent(StubFornax(found = "[]"))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertTrue(ingredients.ran)
+        assertNull(ingredients.markedPhotoId)
+        assertEquals("No ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+        agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)
+        val prompt = context.llmInvocations.single().prompt
+        assertTrue("nothing that could be recognised" in prompt, prompt)
+        assertFalse("couldn't be read" in prompt, prompt)
+    }
+
+    @Test
+    fun `when the ingredients can't be found, the recipe is told the photo couldn't be read`() {
+        val agent = agent(StubFornax(notLoaded = setOf("/v1/chat/completions")))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertFalse(ingredients.ran)
+        assertEquals("No ingredients found: qwen3-vl-4b can't run now (model_not_loaded)", ingredients.note)
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+        agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)
+        assertTrue("couldn't be read" in context.llmInvocations.single().prompt)
+    }
+
+    @Test
     fun `the meal is everything the steps made`() {
         val request = Request("Something quick", "Typed")
         val tips = Tips(emptyList(), "No tips", ran = false)
