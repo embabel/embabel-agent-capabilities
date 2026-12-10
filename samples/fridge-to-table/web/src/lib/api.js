@@ -1,4 +1,6 @@
-// The app's HTTP API: start a run, follow its events, fetch what it made.
+// The app's HTTP API: start a run, follow its events, fetch what it made. In the Android app the API is on the server
+// the person chose (server.js); in a browser it is on the page's own origin.
+import { apiUrl, isNative, savedServer } from './server.js'
 
 /** Starts a run with a photo, and a voice note (a WAV blob) or a typed request. Answers the run's id. */
 export async function startRun({ photo, voice, request }) {
@@ -6,7 +8,14 @@ export async function startRun({ photo, voice, request }) {
   form.append('photo', photo)
   if (voice) form.append('voice', voice, 'request.wav')
   else form.append('request', request ?? '')
-  const response = await fetch('api/runs', { method: 'POST', body: form })
+  const url = apiUrl('api/runs')
+  let response
+  try {
+    response = await fetch(url, { method: 'POST', body: form })
+  } catch (e) {
+    // The request never got an answer: no network, a wrong address, or (in the Android app) a server that doesn't admit it
+    throw new Error(isNative() ? `${savedServer()} didn't answer (${e.message}). Check the server address.` : `The app didn't answer: ${e.message}`)
+  }
   if (!response.ok) throw new Error(`The run didn't start: ${await refusal(response)}`)
   return (await response.json()).id
 }
@@ -29,7 +38,7 @@ async function refusal(response) {
  * longer knows (it restarted, say) is onFailed. Answers a function that stops following.
  */
 export function followRun(id, { onStep, onMeal, onFailed }) {
-  const events = new EventSource(`api/runs/${id}/events`)
+  const events = new EventSource(apiUrl(`api/runs/${id}/events`))
   const last = (handler) => (event) => {
     events.close()
     handler(JSON.parse(event.data))
@@ -44,4 +53,4 @@ export function followRun(id, { onStep, onMeal, onFailed }) {
 }
 
 /** Where a picture or recording the run saved can be fetched. */
-export const mediaUrl = (id) => `api/media/${encodeURIComponent(id)}`
+export const mediaUrl = (id) => apiUrl(`api/media/${encodeURIComponent(id)}`)

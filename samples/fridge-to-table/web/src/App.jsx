@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  IonApp, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonIcon, IonItem,
-  IonList, IonTextarea, IonTitle, IonToolbar,
+  IonApp, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonIcon,
+  IonItem, IonList, IonTextarea, IonTitle, IonToolbar,
 } from '@ionic/react'
-import { camera, closeCircle } from 'ionicons/icons'
+import { closeCircle, server as serverIcon } from 'ionicons/icons'
 import { followRun, mediaUrl, startRun } from './lib/api.js'
+import { isNative, savedServer } from './lib/server.js'
 import { toWav } from './lib/wav.js'
 import StepList from './components/StepList.jsx'
 import BoxOverlay from './components/BoxOverlay.jsx'
 import RecipeCard from './components/RecipeCard.jsx'
 import RecordButton from './components/RecordButton.jsx'
+import PhotoPicker from './components/PhotoPicker.jsx'
+import ServerScreen from './components/ServerScreen.jsx'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -18,8 +21,12 @@ export default function App() {
   const [steps, setSteps] = useState(null)
   const [meal, setMeal] = useState(null)
   const [problem, setProblem] = useState(null)
+  // In the Android app: the server's address, and whether the person is changing it (always, until there is one)
+  const [server, setServer] = useState(() => (isNative() ? savedServer() : null))
+  const [changingServer, setChangingServer] = useState(false)
   const stopFollowing = useRef(() => {})
   const running = steps !== null && meal === null && problem === null
+  const askServer = isNative() && (server === null || changingServer)
 
   useEffect(() => () => stopFollowing.current(), [])
   const preview = usePreview(photo)
@@ -53,46 +60,62 @@ export default function App() {
       <IonHeader>
         <IonToolbar color="primary">
           <IonTitle>Fridge to Table</IonTitle>
+          {isNative() && !askServer && (
+            <IonButtons slot="end">
+              <IonButton aria-label="Change the server address" disabled={running} onClick={() => setChangingServer(true)}>
+                <IonIcon slot="icon-only" icon={serverIcon} />
+              </IonButton>
+            </IonButtons>
+          )}
         </IonToolbar>
       </IonHeader>
       <IonContent className="ion-padding">
-        <IonList inset>
-          <IonItem lines="none">
-            <label className="photo-picker">
-              <IonIcon icon={camera} />
-              <span>{photo ? 'Take another photo' : 'Photograph your fridge'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                aria-label="Photo of the fridge"
-                onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
-              />
-            </label>
-          </IonItem>
-          {preview && !meal && <img className="preview" src={preview} alt="The photo to plan from" />}
-          <IonItem>
-            <IonTextarea
-              label="What would you like?"
-              labelPlacement="stacked"
-              placeholder="Something quick and vegetarian"
-              autoGrow
-              value={request}
-              disabled={voice !== null}
-              onIonInput={(event) => setRequest(event.detail.value ?? '')}
+        {askServer
+          ? (
+            <ServerScreen
+              current={server}
+              onSaved={(saved) => {
+                // A meal from another server can't be shown from this one
+                if (saved !== server) {
+                  setSteps(null)
+                  setMeal(null)
+                  setProblem(null)
+                }
+                setServer(saved)
+                setChangingServer(false)
+              }}
+              onCancel={server === null ? undefined : () => setChangingServer(false)}
             />
-          </IonItem>
-        </IonList>
-        <div className="actions">
-          {voice
-            ? <IonButton fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
-            : <RecordButton onRecorded={recorded} disabled={running} />}
-          <IonButton expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
-        </div>
+          )
+          : (
+            <>
+              <IonList inset>
+                <PhotoPicker hasPhoto={photo !== null} onPhoto={setPhoto} />
+                {preview && !meal && <img className="preview" src={preview} alt="The photo to plan from" />}
+                <IonItem>
+                  <IonTextarea
+                    label="What would you like?"
+                    labelPlacement="stacked"
+                    placeholder="Something quick and vegetarian"
+                    autoGrow
+                    value={request}
+                    disabled={voice !== null}
+                    onIonInput={(event) => setRequest(event.detail.value ?? '')}
+                  />
+                </IonItem>
+              </IonList>
+              <div className="actions">
+                {voice
+                  ? <IonButton fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
+                  : <RecordButton onRecorded={recorded} disabled={running} />}
+                <IonButton expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
+              </div>
 
-        {steps && <StepList steps={steps} />}
-        {problem && <p className="problem" role="alert">{problem}</p>}
-        {meal && <MealView meal={meal} />}
+              {steps && <StepList steps={steps} />}
+              {problem && <p className="problem" role="alert">{problem}</p>}
+              {meal && <MealView meal={meal} />}
+            </>
+          )}
       </IonContent>
     </IonApp>
   )

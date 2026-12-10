@@ -16,6 +16,7 @@
 package com.embabel.sample.fridgetotable
 
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -23,10 +24,15 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -156,6 +162,65 @@ class MealControllerTest {
 
         assumeTrue(browser.exitValue() != 2, output)   // no Chrome or Chromium here
         assertEquals(0, browser.exitValue(), output)
+    }
+
+    /** The Android app's page, served from Capacitor's origin, may call the API; no other origin is admitted. */
+    @Nested
+    inner class Origins {
+
+        private val http = HttpClient.newHttpClient()
+
+        private fun get(path: String, origin: String?): HttpResponse<String> =
+            http.send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).apply { origin?.let { header("Origin", it) } }.build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+        private fun preflight(path: String, origin: String): HttpResponse<String> =
+            http.send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .header("Origin", origin)
+                    .header("Access-Control-Request-Method", "POST")
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+        private fun HttpResponse<*>.allowedOrigin() = headers().firstValue("Access-Control-Allow-Origin").orElse(null)
+
+        @Test
+        fun `the Capacitor origins may read the API`() {
+            for (origin in listOf("https://localhost", "capacitor://localhost")) {
+                val response = get("/api/media/nope.png", origin)
+                assertEquals(404, response.statusCode())
+                assertEquals(origin, response.allowedOrigin(), origin)
+            }
+        }
+
+        @Test
+        fun `the Capacitor origin may start a run, after asking`() {
+            val response = preflight("/api/runs", "https://localhost")
+
+            assertEquals(200, response.statusCode())
+            assertEquals("https://localhost", response.allowedOrigin())
+        }
+
+        @Test
+        fun `no other origin is admitted to the API, nor refused`() {
+            for (origin in listOf("https://example.com", "http://localhost", "https://localhost:8443", "null")) {
+                val response = get("/api/media/nope.png", origin)
+                assertEquals(404, response.statusCode(), origin)  // answered as before, but a browser won't let that origin read it
+                assertNull(response.allowedOrigin(), origin)
+                assertNull(preflight("/api/runs", origin).allowedOrigin(), origin)
+            }
+        }
+
+        @Test
+        fun `the Capacitor origin is admitted only on the API`() {
+            assertNull(get("/", "https://localhost").allowedOrigin())
+            assertNull(get("/index.html", "https://localhost").allowedOrigin())
+            assertNull(preflight("/actuator", "https://localhost").allowedOrigin())
+        }
     }
 
     companion object {

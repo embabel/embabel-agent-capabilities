@@ -49,3 +49,13 @@ ion-card-content h2 { margin-top: 0.75rem; font-weight: 600; }
 
 /* The spinner takes the place of a step's icon while it runs */
 ion-item > ion-spinner[slot='start'] { width: 24px; height: 24px; margin-inline-end: 32px; }
+
+/* In the Android app the photo is taken by the phone's camera, from a button that looks like the browser's picker */
+button.photo-picker { background: none; border: 0; font: inherit; text-align: start; }
+
+.server-screen h2 { margin: 0.5rem 16px; font-size: 1.25rem; }
+.server-screen p { margin: 0.5rem 16px; }
+.server-warning { display: block; margin: 0 16px 12px; }
+.server-field { display: grid; gap: 0.3rem; width: 100%; padding: 0.6rem 0; }
+.server-field span { font-size: 0.8rem; color: var(--ion-color-medium); }
+.server-field input { font: inherit; color: inherit; background: none; border: 0; outline: none; padding: 0; }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The app talks only to the server whose address the person gives at first launch. HTTPS is the way (the README shows
+    how, with Tailscale), but a server on a home network may have only plain HTTP, so HTTP is allowed: the app uses it
+    only when the address given starts with http://, and then warns that the photos and requests can be seen.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
