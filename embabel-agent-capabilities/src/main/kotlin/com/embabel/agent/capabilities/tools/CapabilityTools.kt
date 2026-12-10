@@ -126,12 +126,7 @@ class ObjectDetectionTools @JvmOverloads constructor(
     ): String = unlessUnavailable {
         val image = store.load(imageId) ?: return@unlessUnavailable "There is no saved picture with id $imageId"
         if (image.mimeType !in DetectionRequest.PICTURES) return@unlessUnavailable "$imageId is ${image.mimeType}, not a picture"
-        detection.detectObjects(DetectionRequest(image, model, lookingFor(lookFor))).describe()
-    }
-
-    private companion object {
-        fun lookingFor(lookFor: String?): List<String> =
-            lookFor.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct().take(DetectionRequest.MAX_LOOK_FOR)
+        detection.detectObjects(DetectionRequest(image, model, DetectionRequest.lookingFor(lookFor))).describe()
     }
 }
 

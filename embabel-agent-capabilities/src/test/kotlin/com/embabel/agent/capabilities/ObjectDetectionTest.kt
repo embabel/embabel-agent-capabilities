@@ -53,4 +53,11 @@ class ObjectDetectionTest {
             listOf(DetectedObject("cup", Box(0.0, 0.25, 0.5, 1.0))).describe(),
         )
     }
+
+    @Test
+    fun `what to look for is read from a list separated by commas`() {
+        assertEquals(listOf("cup", "apple"), DetectionRequest.lookingFor(" cup, apple ,, cup"))
+        assertEquals(emptyList(), DetectionRequest.lookingFor(null))
+        assertEquals(20, DetectionRequest.lookingFor(List(30) { "thing $it" }.joinToString(",")).size)
+    }
 }

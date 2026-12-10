@@ -191,6 +191,14 @@ data class DetectionRequest @JvmOverloads constructor(
         @JvmField val PICTURES = setOf(Media.PNG, Media.JPEG, Media.GIF, Media.BMP)
 
         const val MAX_LOOK_FOR = 20
+
+        /**
+         * What to look for, from a list separated by commas such as an agent writes (`cup, keyboard`): each trimmed,
+         * blanks and repeats left out, and at most [MAX_LOOK_FOR]. Empty for null or blank, which finds everything.
+         */
+        @JvmStatic
+        fun lookingFor(commaSeparated: String?): List<String> =
+            commaSeparated.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct().take(MAX_LOOK_FOR)
     }
 }
 
