@@ -1,0 +1,30 @@
+name: Deploy Snapshots
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build"]
+    types:
+      - completed
+    branches: [main]
+
+jobs:
+  build-and-deploy:
+
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Configure Maven Settings
+        uses: s4u/maven-settings-action@v2.8.0
+        with:
+          servers: ${{secrets.EMBABEL_ARTIFACTORY}}
+      # The sample sets maven.deploy.skip, so only the library's modules are deployed.
+      - name: Build and deploy
+        run: mvn -U -B -DskipTests=true clean deploy
