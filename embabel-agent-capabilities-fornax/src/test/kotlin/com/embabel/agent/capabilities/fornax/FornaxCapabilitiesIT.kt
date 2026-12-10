@@ -17,6 +17,7 @@ package com.embabel.agent.capabilities.fornax
 
 import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.RerankRequest
@@ -39,7 +40,9 @@ import kotlin.test.assertTrue
  * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify
  * ```
  *
- * Reranking runs only when the server also has a reranker, such as `-m qwen3-reranker-0.6b`.
+ * Reranking runs only when the server also has a reranker, such as `-m qwen3-reranker-0.6b`, and object detection
+ * only when it has a vision model on Qwen3-VL's grid, such as `-m qwen3-vl-4b`. Its picture, `table.jpg`, was made
+ * for this test with Z-Image Turbo: a mug, an apple, a pair of glasses and a potted plant on a table.
  */
 @EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
 class FornaxCapabilitiesIT {
@@ -86,5 +89,19 @@ class FornaxCapabilitiesIT {
 
         assertEquals(1, ranked.first().index, "ranked $ranked")
         assertEquals(3, ranked.size)
+    }
+
+    @Test
+    fun `finds the objects on a table`() {
+        val vision = CapabilityRegistry(listOf(fornax)).models(Capability.VISION).firstOrNull { it.id.startsWith("qwen3-vl") }
+        assumeTrue(vision != null, "the server has no vision model on Qwen3-VL's grid")
+        val picture = Media(checkNotNull(javaClass.getResource("/table.jpg")).readBytes(), Media.JPEG)
+
+        val found = fornax.detectObjects(DetectionRequest(picture, vision?.id))
+
+        val labels = found.map { it.label }
+        for (expected in listOf("apple", "glasses", "plant")) assertTrue(labels.any { expected in it }, "found $labels")
+        val apple = found.first { "apple" in it.label }.box
+        assertTrue(apple.left > 0.4 && apple.right < 0.65, "the apple is in the middle, not at $apple")
     }
 }

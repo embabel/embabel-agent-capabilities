@@ -17,7 +17,10 @@ package com.embabel.agent.capabilities.fornax
 
 import com.embabel.agent.capabilities.Availability
 import com.embabel.agent.capabilities.Capability
+import com.embabel.agent.capabilities.Box
 import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.DetectedObject
+import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.RankedDocument
@@ -33,6 +36,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.Base64
+import java.util.function.Supplier
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -244,6 +248,55 @@ class FornaxCapabilitiesTest {
         val e = assertThrows<FornaxException> { fornax.rerank(RerankRequest("q", listOf("a"), model = "kokoro")) }
         assertEquals(400, e.status)
         assertEquals("model", e.param)
+    }
+
+    @Test
+    fun `finds objects by asking a vision model for labelled boxes on chat completions`() {
+        val fornax = answeringJson(200, """
+            {"choices": [{"message": {"role": "assistant", "content": "[{\"bbox_2d\": [155, 297, 367, 562], \"label\": \"cup\"}]"}}]}
+        """)
+
+        val found = fornax.detectObjects(DetectionRequest(Media(byteArrayOf(1, 2), Media.JPEG), "qwen3-vl-4b", listOf("cup", "plant")))
+
+        assertEquals(listOf(DetectedObject("cup", Box(0.155, 0.297, 0.367, 0.562))), found)
+        assertEquals("/v1/chat/completions", seen.single().path)
+        val sent = json.readTree(seen.single().body)
+        assertEquals("qwen3-vl-4b", sent["model"].asString())
+        assertEquals(0, sent["temperature"].asInt())
+        val parts = sent["messages"][0]["content"]
+        assertEquals("data:image/jpeg;base64,AQI=", parts[0]["image_url"]["url"].asString())
+        assertTrue("cup, plant" in parts[1]["text"].asString(), parts[1]["text"].asString())
+    }
+
+    @Test
+    fun `an answer with no list of boxes is no objects`() {
+        val fornax = answeringJson(200, """{"choices": [{"message": {"role": "assistant", "content": "I see a table."}}]}""")
+
+        assertEquals(emptyList(), fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)))))
+        assertNull(json.readTree(seen.single().body)["model"], "left out, so the server's default")
+    }
+
+    @Test
+    fun `the key is asked before each call, so a new one is used at once`() {
+        var key: String? = "first"
+        server.createContext("/") { ex ->
+            seen += Seen(ex.requestMethod, ex.requestURI.path, ex.requestHeaders.mapValues { it.value.first() }.mapKeys { it.key.lowercase() }, byteArrayOf())
+            val body = """{"data": []}""".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val fornax = FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}"), Supplier { key })
+
+        fornax.models()
+        key = "second"
+        fornax.models()
+        key = null
+        fornax.models()
+        key = " "
+        fornax.models()
+
+        assertEquals(listOf("Bearer first", "Bearer second", null, null), seen.map { it.headers["authorization"] })
     }
 
     @Test

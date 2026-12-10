@@ -43,7 +43,7 @@ data class MediaRef(
     val location: String? = null,
 )
 
-/** Keeps media as files in one directory, named by a random id and an extension for their type. */
+/** Keeps media as files in one directory, named by a random id and an extension for their type: PNG, JPEG, GIF, BMP or WAV. */
 class DirectoryMediaStore(private val directory: Path) : MediaStore {
 
     override fun save(media: Media): MediaRef {
@@ -65,7 +65,7 @@ class DirectoryMediaStore(private val directory: Path) : MediaStore {
     override fun toString() = "DirectoryMediaStore($directory)"
 
     private companion object {
-        val EXTENSIONS = mapOf(Media.PNG to "png", Media.WAV to "wav")
+        val EXTENSIONS = mapOf(Media.PNG to "png", Media.JPEG to "jpg", Media.GIF to "gif", Media.BMP to "bmp", Media.WAV to "wav")
 
         /** A UUID and an extension: nothing that could name a file outside the directory. */
         val ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z0-9]{1,5}")

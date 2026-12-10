@@ -20,10 +20,12 @@ import com.embabel.agent.capabilities.DirectoryMediaStore
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.MediaStore
 import com.embabel.agent.capabilities.ModelSource
+import com.embabel.agent.capabilities.ObjectDetection
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.agent.capabilities.tools.ImageTools
+import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
 import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.springframework.beans.factory.ObjectProvider
@@ -91,4 +93,10 @@ class CapabilitiesAutoConfiguration {
     @ConditionalOnSingleCandidate(Transcription::class)
     @ConditionalOnProperty(prefix = "embabel.capabilities", name = ["tools"], matchIfMissing = true)
     fun transcriptionTools(transcription: Transcription, store: MediaStore) = TranscriptionTools(transcription, store)
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnSingleCandidate(ObjectDetection::class)
+    @ConditionalOnProperty(prefix = "embabel.capabilities", name = ["tools"], matchIfMissing = true)
+    fun objectDetectionTools(detection: ObjectDetection, store: MediaStore) = ObjectDetectionTools(detection, store)
 }

@@ -26,6 +26,7 @@ import com.embabel.agent.capabilities.ModelSource
 import com.embabel.agent.capabilities.Reranking
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.agent.capabilities.tools.ImageTools
+import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
 import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.assertj.core.api.Assertions.assertThat
@@ -62,6 +63,7 @@ class CapabilitiesAutoConfigurationTest {
                 assertThat(context).hasSingleBean(ImageTools::class.java)
                 assertThat(context).hasSingleBean(SpeechTools::class.java)
                 assertThat(context).hasSingleBean(TranscriptionTools::class.java)
+                assertThat(context).hasSingleBean(ObjectDetectionTools::class.java)
                 assertThat(context.getBean(Reranking::class.java)).isSameAs(context.getBean(FornaxCapabilities::class.java))
                 assertThat(context.getBean(CapabilityRegistry::class.java)).isNotNull
             }
@@ -94,6 +96,7 @@ class CapabilitiesAutoConfigurationTest {
             .run { context ->
                 assertThat(context).hasSingleBean(FornaxCapabilities::class.java)
                 assertThat(context).doesNotHaveBean(ImageTools::class.java)
+                assertThat(context).doesNotHaveBean(ObjectDetectionTools::class.java)
             }
     }
 
