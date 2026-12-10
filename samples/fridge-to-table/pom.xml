@@ -81,6 +81,13 @@
                             <goal>repackage</goal>
                         </goals>
                     </execution>
+                    <!-- META-INF/build-info.properties: the version GET /api/hello answers -->
+                    <execution>
+                        <id>build-info</id>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

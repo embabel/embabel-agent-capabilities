@@ -55,7 +55,8 @@ button.photo-picker { background: none; border: 0; font: inherit; text-align: st
 
 .server-screen h2 { margin: 0.5rem 16px; font-size: 1.25rem; }
 .server-screen p { margin: 0.5rem 16px; }
-.server-warning { display: block; margin: 0 16px 12px; }
+.server-warning, .server-result { display: block; margin: 0 16px 12px; }
 .server-field { display: grid; gap: 0.3rem; width: 100%; padding: 0.6rem 0; }
+.server-fill { text-transform: none; } /* an address, as it will be typed */
 .server-field span { font-size: 0.8rem; color: var(--ion-color-medium); }
 .server-field input { font: inherit; color: inherit; background: none; border: 0; outline: none; padding: 0; }

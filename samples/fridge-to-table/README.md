@@ -86,6 +86,8 @@ The page uses an HTTP API, which any other client can use too:
   `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A final `meal` event carries
   everything the run made, and a `failed` event says why a run stopped.
 - `GET /api/media/{id}` serves a picture or a recording the run saved.
+- `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0-SNAPSHOT"}`. The
+  Android app calls it to test a server address.
 
 Besides the page's own origin, the API admits only Capacitor's (`https://localhost`, and `capacitor://localhost` on
 iOS), where the Android app's page runs.
@@ -116,7 +118,7 @@ the build steps.
 ```sh
 mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
 cd samples/fridge-to-table/web && npm test          # the step list, the boxes, following a run, the WAV encoding
-                                                    # and the Android app's paths: server address, camera
+                                                    # and the Android app's paths: server address and its test, camera
 ```
 
 Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium

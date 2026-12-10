@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { helloResponse, serverThat } from './test/servers.js'
 
 const native = vi.hoisted(() => ({ is: false }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => native.is } }))
@@ -29,8 +30,9 @@ describe('App', () => {
     expect(serverButton(container)).toBeNull()
   })
 
-  it('asks for the server at first launch in the Android app, then plans', () => {
+  it('asks for the server at first launch in the Android app, tests it, then plans', async () => {
     native.is = true
+    vi.stubGlobal('fetch', serverThat({ hello: helloResponse() }))
     const { container } = render(<App />)
     expect(container.querySelector('.server-screen')).not.toBeNull()
     expect(serverButton(container)).toBeNull()
@@ -38,7 +40,7 @@ describe('App', () => {
     fireEvent.change(container.querySelector('.server-field input'), { target: { value: 'https://kitchen.example.ts.net' } })
     press(container, 'Use this server')
 
-    expect(container.querySelector('.server-screen')).toBeNull()
+    await waitFor(() => expect(container.querySelector('.server-screen')).toBeNull())
     expect(container.querySelector('button.photo-picker')).not.toBeNull()
   })
 
@@ -85,13 +87,18 @@ describe('App', () => {
     await act(async () => press(container, 'Plan a meal'))
     expect(container.querySelector('[role=alert]').textContent).toContain("kitchen.example.ts.net didn't answer")
 
+    // The server is still off: its test fails, so it is kept with Save anyway
     fireEvent.click(serverButton(container))
     press(container, 'Use this server')
-    expect(container.querySelector('[role=alert]')).not.toBeNull()
+    await waitFor(() => expect(container.querySelector('.server-result')).not.toBeNull())
+    press(container, 'Save anyway')
+    expect(container.querySelector('[role=alert]').textContent).toContain("kitchen.example.ts.net didn't answer")
 
     fireEvent.click(serverButton(container))
     fireEvent.change(container.querySelector('.server-field input'), { target: { value: 'https://pantry.example.ts.net' } })
     press(container, 'Use this server')
+    await waitFor(() => expect(container.querySelector('.server-result')).not.toBeNull())
+    press(container, 'Save anyway')
     expect(container.querySelector('[role=alert]')).toBeNull()
   })
 })

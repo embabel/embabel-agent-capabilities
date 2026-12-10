@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const native = vi.hoisted(() => ({ is: false }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => native.is } }))
 
-const { apiUrl, checkServer, EXAMPLE, saveServer, savedServer } = await import('./server.js')
+const { apiUrl, checkServer, EXAMPLE, rememberWorked, saveServer, savedServer, WORKED_KEPT, workedServers } = await import('./server.js')
 
 afterEach(() => {
   native.is = false
@@ -59,5 +59,24 @@ describe('apiUrl', () => {
   it('says to set the server first in the Android app when there is none', () => {
     native.is = true
     expect(() => apiUrl('api/runs')).toThrow('Set the server address first')
+  })
+})
+
+describe('the addresses that worked', () => {
+  it('are none at first, or when what was kept can’t be read', () => {
+    expect(workedServers()).toEqual([])
+    localStorage.setItem('fridge-to-table.worked', '{not json')
+    expect(workedServers()).toEqual([])
+    localStorage.setItem('fridge-to-table.worked', '{"a": 1}')
+    expect(workedServers()).toEqual([])
+  })
+
+  it('are most recent first, each once, and only the last few', () => {
+    for (const each of ['https://a.example', 'https://b.example', 'https://a.example']) rememberWorked(each)
+    expect(workedServers()).toEqual(['https://a.example', 'https://b.example'])
+
+    for (let i = 0; i < WORKED_KEPT + 2; i++) rememberWorked(`https://m${i}.example`)
+    expect(workedServers()).toHaveLength(WORKED_KEPT)
+    expect(workedServers()[0]).toBe(`https://m${WORKED_KEPT + 1}.example`)
   })
 })
