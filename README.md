@@ -1,18 +1,28 @@
 # Embabel Agent Capabilities
 
-Models do more than chat and embed. This library gives Embabel agents images, speech, transcription, reranking and object detection,
-with more capabilities to come: one interface per capability, a registry of which models can do what, and an agent tool for each.
+Models do more than chat and embed. This library gives [Embabel](https://github.com/embabel/embabel-agent) agents
+pictures, speech, transcription, reranking and object detection, with one interface per capability, a registry of
+which models can do what, and an agent tool for each.
 
-Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`.
+Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`. This library covers the rest.
 
-## Modules
+The first provider is [Fornax4j](https://fornax4j.org), which runs the models on your own computer. A capability is an
+interface, so another provider can stand in without changing the agent.
 
-| Module | What it holds |
-|---|---|
-| `embabel-agent-capabilities` | `ImageGeneration`, `SpeechSynthesis`, `Transcription`, `Reranking`, `ObjectDetection`; `CapabilityRegistry`; `MediaStore`; the agent tools |
-| `embabel-agent-capabilities-fornax` | `FornaxCapabilities`: all five from a [Fornax4j](https://fornax4j.org) server, and its model list |
-| `embabel-agent-capabilities-autoconfigure` | Spring Boot auto-configuration |
-| `embabel-agent-starter-capabilities` | The starter: auto-configuration plus the Fornax4j provider |
+## What you can do
+
+| Capability | Interface | Agent tool | Fornax4j route |
+|---|---|---|---|
+| Make a picture from a description | `ImageGeneration` | `ImageTools` | `POST /v1/images/generations` |
+| Read text aloud | `SpeechSynthesis` | `SpeechTools` | `POST /v1/audio/speech` |
+| Write down what was said | `Transcription` | `TranscriptionTools` | `POST /v1/audio/transcriptions` |
+| Find and box the objects in a picture | `ObjectDetection` | `ObjectDetectionTools` | `POST /v1/chat/completions`, with a vision model |
+| Put passages in order of relevance | `Reranking` | none: a retrieval step for code | `POST /v1/rerank` |
+
+Next, as the library catches up with routes Fornax4j already serves: image editing (`/v1/images/edits`), songs
+(`/v1/audio/songs`) and stem separation (`/v1/audio/stems`). A dedicated detection route
+([fornax4j#751](https://github.com/liberation-data/fornax4j/issues/751)) will let faster detection models fill
+`ObjectDetection` with no change to the agent.
 
 ## Use
 
@@ -20,7 +30,7 @@ Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingServi
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-starter-capabilities</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
@@ -30,55 +40,37 @@ embabel:
     fornax:
       url: http://127.0.0.1:54154   # a running `fornax server`
       api-key: ${FORNAX_API_KEY:}    # if the server has one
-    media-directory: ./media         # where generated images and speech are saved
+    media-directory: ./media         # where pictures and speech are saved
 ```
 
-With a provider configured, each capability it offers gets a tool bean (`ImageTools`, `SpeechTools`,
-`TranscriptionTools`, `ObjectDetectionTools`) to hand to an agent or a `PromptRunner`. A capability with more than one provider gets none: the
-application picks one and registers its tool itself. `embabel.capabilities.tools: false` turns the tools off. Generated media is saved to the `MediaStore`, and the
-agent works with its id. Tools take media back only by id, never by a path the agent supplies.
+With a provider configured, each capability it offers gets a tool bean to hand to an agent or a `PromptRunner`. A
+capability offered by more than one provider gets none: the application picks one and registers its tool itself.
+`embabel.capabilities.tools: false` turns the tools off, for an application that builds its own.
 
-Or call a capability directly:
+Media the tools make or read is kept in the `MediaStore`, and the agent works with its id. The tools take media back only
+by id, never by a path the agent supplies.
+
+Or call a capability from code:
 
 ```kotlin
-val images: List<Media> = imageGeneration.generateImages(ImageRequest("a brick kiln at dusk", width = 768))
-val model = capabilityRegistry.preferred(Capability.SPEECH)   // loaded models first, then cold ones
+val pictures = imageGeneration.generateImages(ImageRequest("a bowl of green curry", width = 768))
+val found = objectDetection.detectObjects(DetectionRequest(photo))    // labels and boxes
+val best = reranking.rerank(RerankRequest("how do I keep basil fresh?", passages, topN = 3))
+val model = capabilityRegistry.preferred(Capability.SPEECH)          // loaded models first, then cold ones
 ```
 
-Object detection finds the objects in a picture and where each one is, as a box in fractions of the picture's width
-and height, so they can be marked on it at any size:
+A model that can't run now (not loaded on a server started with `--load explicit`, or short of memory) throws
+`CapabilityUnavailableException`. The tools turn that into an answer the agent can read and pass on.
 
-```kotlin
-val found: List<DetectedObject> = objectDetection.detectObjects(DetectionRequest(picture, "qwen3-vl-4b", lookFor = listOf("cup")))
-found.describe()   // "cup: left 16%, top 30%, right 37%, bottom 56%", one line per object
-```
+## Models
 
-Its tool, `find_objects`, takes a picture saved in the `MediaStore` by its id.
+The registry reads which models offer what from Fornax4j's `GET /v1/models`, so nothing is hard-coded. Capability
+names match that listing: `image`, `image_edit`, `speech`, `transcription`, `rerank`, `vision`, `detection`, `song`,
+`stems`, `segmentation`, and the rest. The registry keeps names it has no constant for.
 
-Reranking has no agent tool: it's a retrieval step for code to call, after a vector search, say.
-
-```kotlin
-val best = reranking.rerank(RerankRequest("how hot is a kiln?", passages, topN = 5))   // best first
-```
-
-A model that can't run now (not loaded on a server started with `--load explicit`, or not enough memory) throws
-`CapabilityUnavailableException`. The tools turn that into an answer the agent can read.
-
-## Capabilities
-
-Capability names match Fornax4j's `GET /v1/models`: `image`, `image_edit`, `speech`, `transcription`, `rerank`,
-`song`, `stems`, `detection`, `segmentation`, and the rest. The registry keeps names it has no constant for.
-
-| Capability | Interface | Fornax4j route |
-|---|---|---|
-| Image generation | `ImageGeneration` | `POST /v1/images/generations` |
-| Text to speech | `SpeechSynthesis` | `POST /v1/audio/speech` |
-| Speech to text | `Transcription` | `POST /v1/audio/transcriptions` |
-| Object detection | `ObjectDetection` | `POST /v1/chat/completions`, a vision model on Qwen3-VL's 0–1000 grid (`qwen3-vl-4b`) asked for labelled boxes |
-| Reranking | `Reranking` | `POST /v1/rerank` ([fornax4j#441](https://github.com/liberation-data/fornax4j/issues/441), not yet released) |
-| Stem separation | to come | `POST /v1/audio/stems` ([fornax4j#442](https://github.com/liberation-data/fornax4j/issues/442)) |
-| Songs | to come | `POST /v1/audio/songs` ([fornax4j#443](https://github.com/liberation-data/fornax4j/issues/443)) |
-| Image editing | to come | `POST /v1/images/edits` ([fornax4j#444](https://github.com/liberation-data/fornax4j/issues/444)) |
+Object detection today asks a vision model for boxes and reads its answer in Qwen3-VL's format: boxes on a 0 to 1000
+grid over the picture. A model that answers on another grid would put its boxes in the wrong place, so name a Qwen3-VL
+model (`DetectionRequest(photo, model = "qwen3-vl-4b")`, say).
 
 ## Build
 
@@ -86,16 +78,13 @@ Capability names match Fornax4j's `GET /v1/models`: `image`, `image_edit`, `spee
 mvn verify
 ```
 
-The unit tests run against a stub server. The live tests (`*IT`) are left out of that run; to run them against a real
-Fornax4j server, start one with an image, a speech and a transcription model, and give its address:
+The unit tests run against a stub server. The live tests (`*IT`) are left out of that run. To run them against a real
+Fornax4j server (0.3.13 or later), start one with the models they use and give its address:
 
 ```sh
-fornax server -m flux2-klein -m kokoro -m whisper-base.en
+fornax server -m flux2-klein -m kokoro -m whisper-base.en -m qwen3-vl-4b   # plus a reranker for its test
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify     # FORNAX_API_KEY too, if the server has a key
 ```
-
-Reranking and object detection run when the server also has a reranker (`-m qwen3-reranker-0.6b`) or a vision model
-(`-m qwen3-vl-4b`), and are skipped otherwise.
 
 ## License
 
