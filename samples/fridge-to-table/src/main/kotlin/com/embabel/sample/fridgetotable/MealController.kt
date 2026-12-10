@@ -35,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.time.Duration
+import java.util.concurrent.CompletionException
 
 /**
  * The agent over HTTP.
@@ -69,7 +70,7 @@ class MealController(
         val steps = models.bySteps()
         steps.forEach { (step, model) -> run.step(StepEvent(step, "waiting", model)) }
         val asked: Any = spoken?.let(::VoiceNote) ?: Request(request.orEmpty().trim(), "Typed").also {
-            run.step(StepEvent(TRANSCRIBE, "skipped", steps.getValue(TRANSCRIBE), "Typed, so there was nothing to write down"))
+            run.step(StepEvent(Step.TRANSCRIBE.action, "skipped", steps.getValue(Step.TRANSCRIBE.action), "Typed, so there was nothing to write down"))
         }
 
         AgentInvocation.builder(platform)
@@ -81,7 +82,9 @@ class MealController(
                 if (meal != null) run.finished(meal)
                 else {
                     logger.warn("Run {} made no meal", run.id, failure)
-                    run.failed(failure?.message ?: "The agent stopped without a meal")
+                    // The future wraps what the action threw: the page shows that one's message
+                    val cause = (failure as? CompletionException)?.cause ?: failure
+                    run.failed(cause?.message ?: "The agent stopped without a meal")
                 }
             }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(mapOf("id" to run.id))
@@ -107,8 +110,6 @@ class MealController(
     }
 
     private companion object {
-        const val TRANSCRIBE = "transcribeRequest"
-
         /** Other names browsers give the same types. */
         val ALIASES = mapOf("image/jpg" to Media.JPEG, "audio/x-wav" to Media.WAV, "audio/wave" to Media.WAV)
 

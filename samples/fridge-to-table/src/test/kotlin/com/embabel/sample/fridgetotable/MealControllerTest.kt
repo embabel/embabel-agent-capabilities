@@ -81,6 +81,15 @@ class MealControllerTest {
     }
 
     @Test
+    fun `a run that stops says why, in words`() {
+        val run = client.start(photo = "not a picture".toByteArray() to "image/png", request = "Soup")
+        val last = client.events(run).last()
+
+        assertEquals("failed", last.name)
+        assertEquals("Can't read the photo as image/png", last.json["message"].asString())
+    }
+
+    @Test
     fun `an unknown run or media is not found`() {
         assertEquals(404, client.status("/api/runs/nope/events"))
         assertEquals(404, client.status("/api/media/nope.png"))

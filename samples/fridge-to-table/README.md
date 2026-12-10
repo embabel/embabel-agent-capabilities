@@ -106,7 +106,7 @@ The sample listens only on this computer (`127.0.0.1`) and has no login. Expose 
 
 ```sh
 mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
-cd samples/fridge-to-table/web && npm test          # the step list, the boxes and the WAV encoding
+cd samples/fridge-to-table/web && npm test          # the step list, the boxes, following a run and the WAV encoding
 ```
 
 Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium

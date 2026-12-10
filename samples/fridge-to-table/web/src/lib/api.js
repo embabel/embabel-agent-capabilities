@@ -13,7 +13,8 @@ export async function startRun({ photo, voice, request }) {
 
 /**
  * Follows a run's events: onStep for each change of a step, then onMeal or onFailed once.
- * Answers a function that stops following.
+ * A dropped connection is retried by the browser, and the app sends the run again from the start; a run the app no
+ * longer knows (it restarted, say) is onFailed. Answers a function that stops following.
  */
 export function followRun(id, { onStep, onMeal, onFailed }) {
   const events = new EventSource(`api/runs/${id}/events`)
@@ -24,6 +25,9 @@ export function followRun(id, { onStep, onMeal, onFailed }) {
   events.addEventListener('step', (event) => onStep(JSON.parse(event.data)))
   events.addEventListener('meal', last(onMeal))
   events.addEventListener('failed', last(onFailed))
+  events.onerror = () => {
+    if (events.readyState === EventSource.CLOSED) onFailed({ message: 'The app lost track of this run. Plan the meal again.' })
+  }
   return () => events.close()
 }
 

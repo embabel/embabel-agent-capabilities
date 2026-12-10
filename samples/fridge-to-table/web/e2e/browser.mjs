@@ -1,5 +1,5 @@
 // Drives the page in a headless browser, at a phone's size: a photo from a file, a typed request, then the meal.
-// Run by WebPageTest, which starts the app against a stub Fornax4j server:
+// Run by MealControllerTest, which starts the app against a stub Fornax4j server:
 //   node e2e/browser.mjs <app url> <photo> <screenshot.png>
 // The browser is the Chrome or Chromium already installed (CHROME_PATH to choose one); nothing is downloaded.
 import { existsSync } from 'node:fs'
