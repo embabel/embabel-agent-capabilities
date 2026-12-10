@@ -21,9 +21,10 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
   const attempt = useRef(0)
   const field = useRef(null)
   const tailnetToFill = useRef(false)
-  const plain = isPlainHttp(address)
+  const typed = checkedOrNull(address)
+  const plain = typed?.startsWith('http:') ?? false
   const said = result && explain(result, result.address)
-  const others = worked.filter((each) => each !== address)
+  const others = worked.filter((each) => each !== typed)
   const suggestion = result?.suggestion
 
   useEffect(() => () => { attempt.current += 1 }, [])
@@ -150,10 +151,11 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
   )
 }
 
-function isPlainHttp(address) {
+/** The address as checkServer answers it (as saved and remembered), or null while it isn't one. */
+function checkedOrNull(address) {
   try {
-    return checkServer(address).startsWith('http:')
+    return checkServer(address)
   } catch {
-    return false
+    return null
   }
 }

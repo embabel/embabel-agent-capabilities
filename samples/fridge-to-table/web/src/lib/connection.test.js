@@ -18,6 +18,10 @@ describe('testServer', () => {
     expect(server.mock.calls[0][0]).toBe('https://kitchen.example.ts.net/api/hello')
   })
 
+  it('is OK without a version when Fridge to Table runs without its build’s info', async () => {
+    expect(await testWith(serverThat({ hello: helloResponse({ app: 'fridge-to-table', version: null }) }))).toEqual({ outcome: 'ok', version: null })
+  })
+
   it('calls the hello under the address’s path', async () => {
     const server = serverThat({ hello: helloResponse() })
 

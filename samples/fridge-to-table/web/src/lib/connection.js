@@ -59,7 +59,7 @@ async function whyNoAnswer(address, hello, failure, timeoutMs) {
 /** Whether a request gets any answer at all. */
 const answers = (url, options, timeoutMs) => ask(url, options, timeoutMs).then(() => true, () => false)
 
-function ask(url, options, timeoutMs) {
+async function ask(url, options, timeoutMs) {
   return fetch(url, { ...options, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
 }
 

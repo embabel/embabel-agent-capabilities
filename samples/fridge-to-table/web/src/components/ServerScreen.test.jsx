@@ -156,6 +156,17 @@ describe('ServerScreen', () => {
     expect(worked()).toEqual(['https://kitchen.example.ts.net'])
   })
 
+  it('doesn’t offer the address in the field as one that worked before, however it is typed', async () => {
+    vi.stubGlobal('fetch', fridgeToTable())
+    const { container } = render(<ServerScreen current={null} onSaved={vi.fn()} />)
+
+    type(container, 'https://kitchen.example.ts.net/')
+    await test(container, 'Test connection')
+
+    expect(workedServers()).toEqual(['https://kitchen.example.ts.net'])
+    expect(container.querySelector('.server-worked')).toBeNull()
+  })
+
   it('drops a test’s answer once the address is edited', async () => {
     let answer
     vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
