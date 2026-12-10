@@ -1,0 +1,7 @@
+include ':app'
+
+apply from: 'capacitor.settings.gradle'
+// Capacitor's libraries ask for their own Android Gradle Plugin version: use this project's one, already installed
+gradle.beforeProject { project ->
+    project.buildscript.configurations.classpath.resolutionStrategy.force 'com.android.tools.build:gradle:9.5.1'
+}

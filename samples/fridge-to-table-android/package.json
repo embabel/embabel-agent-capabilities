@@ -1,0 +1,17 @@
+{
+  "name": "fridge-to-table-android",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fridge to Table's page in an Android app",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/camera": "^9.0.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fridge to Table</string>
+    <string name="title_activity_main">Fridge to Table</string>
+    <string name="package_name">com.embabel.sample.fridgetotable</string>
+    <string name="custom_url_scheme">com.embabel.sample.fridgetotable</string>
+</resources>

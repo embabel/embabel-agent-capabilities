@@ -87,6 +87,9 @@ The page uses an HTTP API, which any other client can use too:
   everything the run made, and a `failed` event says why a run stopped.
 - `GET /api/media/{id}` serves a picture or a recording the run saved.
 
+The API admits one other origin besides the page's own: Capacitor's (`https://localhost`, and `capacitor://localhost`
+on iOS), where the Android app's page runs.
+
 ## On your phone
 
 Phone browsers allow the camera and microphone only on HTTPS pages. The simplest way is
@@ -102,11 +105,18 @@ authority on the phone so that it trusts the page.
 
 The sample listens only on this computer (`127.0.0.1`) and has no login. Expose it only to your own devices.
 
+## On a phone: the Android app
+
+[`fridge-to-table-android`](../fridge-to-table-android) wraps the same page in an Android app, with the phone's own
+camera. It asks for the sample's address at first launch, an HTTPS one from `tailscale serve` as above. Its README has
+the build steps.
+
 ## Tests
 
 ```sh
 mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
-cd samples/fridge-to-table/web && npm test          # the step list, the boxes, following a run and the WAV encoding
+cd samples/fridge-to-table/web && npm test          # the step list, the boxes, following a run, the WAV encoding
+                                                    # and the Android app's paths: server address, camera
 ```
 
 Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium

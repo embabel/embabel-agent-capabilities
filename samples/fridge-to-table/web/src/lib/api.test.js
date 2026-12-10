@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { followRun, startRun } from './api.js'
+
+const native = vi.hoisted(() => ({ is: false }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => native.is } }))
+
+const { followRun, mediaUrl, startRun } = await import('./api.js')
+const { saveServer } = await import('./server.js')
+
+afterEach(() => {
+  native.is = false
+  localStorage.clear()
+})
 
 /** Stands in for the browser's EventSource: the test plays the server. */
 class FakeEventSource {
@@ -93,5 +103,56 @@ describe('startRun', () => {
     answering(502, 'Bad Gateway')
 
     await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).rejects.toThrow("The run didn't start: 502 Bad Gateway")
+  })
+})
+
+describe('in the Android app', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const inTheApp = () => {
+    native.is = true
+    saveServer('https://kitchen.example.ts.net')
+  }
+
+  it('starts the run on the saved server', async () => {
+    inTheApp()
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))
+    vi.stubGlobal('fetch', fetch)
+
+    await startRun({ photo: new Blob(['photo']), request: 'Soup' })
+
+    expect(fetch.mock.calls[0][0]).toBe('https://kitchen.example.ts.net/api/runs')
+  })
+
+  it('follows the run and fetches media from the saved server', () => {
+    inTheApp()
+    vi.stubGlobal('EventSource', FakeEventSource)
+
+    followRun('run-1', { onStep: vi.fn(), onMeal: vi.fn(), onFailed: vi.fn() })
+
+    expect(FakeEventSource.latest.url).toBe('https://kitchen.example.ts.net/api/runs/run-1/events')
+    expect(mediaUrl('a b.png')).toBe('https://kitchen.example.ts.net/api/media/a%20b.png')
+  })
+
+  it('says to check the address when the server does not answer', async () => {
+    inTheApp()
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+
+    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' }))
+      .rejects.toThrow("https://kitchen.example.ts.net didn't answer (Failed to fetch). Check the server address.")
+  })
+})
+
+describe('in a browser', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("says the app didn't answer when the request fails", async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+
+    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).rejects.toThrow("The app didn't answer: Failed to fetch")
+  })
+
+  it('fetches media relative to the page', () => {
+    expect(mediaUrl('photo.png')).toBe('api/media/photo.png')
   })
 })

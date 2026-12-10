@@ -1,0 +1,8 @@
+{
+  "appId": "com.embabel.sample.fridgetotable",
+  "appName": "Fridge to Table",
+  "webDir": "../fridge-to-table/src/main/resources/static",
+  "android": {
+    "allowMixedContent": true
+  }
+}
