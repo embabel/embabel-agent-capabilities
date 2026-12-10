@@ -93,8 +93,8 @@ class FornaxCapabilitiesIT {
 
     @Test
     fun `finds the objects on a table`() {
-        val vision = CapabilityRegistry(listOf(fornax)).models(Capability.VISION).firstOrNull()
-        assumeTrue(vision != null, "the server has no vision model")
+        val vision = CapabilityRegistry(listOf(fornax)).models(Capability.VISION).firstOrNull { it.id.startsWith("qwen3-vl") }
+        assumeTrue(vision != null, "the server has no vision model on Qwen3-VL's grid")
         val picture = Media(checkNotNull(javaClass.getResource("/table.jpg")).readBytes(), Media.JPEG)
 
         val found = fornax.detectObjects(DetectionRequest(picture, vision?.id))

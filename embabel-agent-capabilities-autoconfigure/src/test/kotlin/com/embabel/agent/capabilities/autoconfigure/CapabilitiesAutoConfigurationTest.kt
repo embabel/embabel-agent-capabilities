@@ -96,6 +96,7 @@ class CapabilitiesAutoConfigurationTest {
             .run { context ->
                 assertThat(context).hasSingleBean(FornaxCapabilities::class.java)
                 assertThat(context).doesNotHaveBean(ImageTools::class.java)
+                assertThat(context).doesNotHaveBean(ObjectDetectionTools::class.java)
             }
     }
 
