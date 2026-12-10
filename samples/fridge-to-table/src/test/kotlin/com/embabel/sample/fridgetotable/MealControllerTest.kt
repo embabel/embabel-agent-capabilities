@@ -90,7 +90,7 @@ class MealControllerTest {
     }
 
     @Test
-    fun `an empty photo or voice note is refused, and a browser's other names for a type are accepted`() {
+    fun `an empty photo, or a voice note that isn't a WAV, is refused, and a browser's other names for a type are accepted`() {
         assertEquals(415, client.startStatus(photo = ByteArray(0) to "image/png", request = "Anything"))
         assertEquals(415, client.startStatus(photo = StubFornax.PICTURE to "image/png", voice = "hello".toByteArray() to "text/plain"))
         assertEquals(202, client.startStatus(photo = StubFornax.PICTURE to "image/png", voice = StubFornax.WAV to "audio/x-wav"))
