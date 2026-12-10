@@ -3,6 +3,10 @@
 import { Capacitor } from '@capacitor/core'
 
 const KEY = 'fridge-to-table.server'
+const WORKED = 'fridge-to-table.worked'
+
+/** How many addresses that tested OK are remembered, to offer again. */
+export const WORKED_KEPT = 5
 
 /** What the address field starts with: the shape of a Tailscale address, for the person to fill in. */
 export const EXAMPLE = 'https://<machine>.<tailnet>.ts.net'
@@ -18,6 +22,22 @@ export function saveServer(address) {
   const checked = checkServer(address)
   localStorage.setItem(KEY, checked)
   return checked
+}
+
+/** The addresses that tested OK, most recent first (at most {@link WORKED_KEPT}). */
+export function workedServers() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(WORKED))
+    return Array.isArray(kept) ? kept.filter((each) => typeof each === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Remembers an address that tested OK, first in {@link workedServers}. */
+export function rememberWorked(address) {
+  const kept = [address, ...workedServers().filter((each) => each !== address)].slice(0, WORKED_KEPT)
+  localStorage.setItem(WORKED, JSON.stringify(kept))
 }
 
 /**

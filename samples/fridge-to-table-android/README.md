@@ -42,6 +42,27 @@ The app asks at first launch where Fridge to Table runs. The field starts with `
 put your computer's Tailscale name and your tailnet's name in place of the parts in `< >`. The app remembers the
 address. To change it, tap the server button at the top right.
 
+The app tests the address before it saves it (and on **Test connection**), and says what it found:
+
+- **Fridge to Table answered**: the address is saved, and offered again under "Worked before" (the last five).
+- **Nothing answered**: the computer is off or out of reach, or Fridge to Table isn't running.
+- **Something answers, but not Fridge to Table**: another server, or a stopped Fridge to Table behind
+  `tailscale serve`, which answers for it.
+- **The secure connection failed**: the HTTPS server has no certificate for that name, or the phone doesn't trust it.
+  Most often the address is the computer's short name, `https://machine`: the phone finds the computer by it, but the
+  certificate from `tailscale serve` is for `machine.<tailnet>.ts.net`. The app offers that name to fill in (it can't
+  learn the tailnet's name itself).
+
+An address that fails can still be kept with **Save anyway**, for a computer that is off just now.
+
+![The server address screen: an address that worked, nothing answering, another server, a failed secure connection, and a short name](server-address.jpg)
+
+A page can't see why a request failed, so the test asks three ways and reads only which ones got an answer: Fridge to
+Table's `GET /api/hello`; the same request without CORS (an answer means another server); and, for an `https://`
+address, a plain-HTTP request to its port, which an HTTPS server such as `tailscale serve` answers with an error (an
+answer means the server is there and the secure connection failed). When nothing answers a short name at all, a
+certificate problem is a guess, and the message says less.
+
 ## HTTPS, with Tailscale
 
 Use an HTTPS address. [Tailscale](https://tailscale.com) gives the computer one, reachable from your phone and nobody

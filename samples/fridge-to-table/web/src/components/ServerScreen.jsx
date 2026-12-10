@@ -1,18 +1,75 @@
-import { useState } from 'react'
-import { IonButton, IonItem, IonList, IonNote } from '@ionic/react'
-import { checkServer, EXAMPLE, saveServer } from '../lib/server.js'
+import { useEffect, useRef, useState } from 'react'
+import { IonButton, IonItem, IonLabel, IonList, IonListHeader, IonNote } from '@ionic/react'
+import { checkServer, EXAMPLE, rememberWorked, saveServer, workedServers } from '../lib/server.js'
+import { explain, testServer } from '../lib/connection.js'
 
 /**
  * Asks the Android app's user where Fridge to Table runs. Shown at first launch, and again from the toolbar to change
  * it. The field starts with the shape of a Tailscale address for the person to fill in, or the address already saved.
- * Calls onSaved with the address once it is checked and remembered; onCancel (if given) leaves it as it was.
+ *
+ * The address is tested before it is saved (connection.js); one that fails is saved only with "Save anyway" (the
+ * computer may be off right now). Addresses that tested OK are offered again. Calls onSaved with the address once it is
+ * saved; onCancel (if given) leaves it as it was.
  */
 export default function ServerScreen({ current, onSaved, onCancel }) {
   const [address, setAddress] = useState(current ?? EXAMPLE)
   const [problem, setProblem] = useState(null)
+  const [testing, setTesting] = useState(false)
+  const [result, setResult] = useState(null) // the last test's: { address, outcome, ... }
+  const [worked, setWorked] = useState(workedServers)
+  // Each test, edit and leaving the screen counts up, so that an answer that comes after any of them is dropped
+  const attempt = useRef(0)
+  const field = useRef(null)
+  const tailnetToFill = useRef(false)
   const plain = isPlainHttp(address)
+  const said = result && explain(result, result.address)
+  const others = worked.filter((each) => each !== address)
+  const suggestion = result?.suggestion
 
-  function save() {
+  useEffect(() => () => { attempt.current += 1 }, [])
+  useEffect(() => {
+    // After filling in a suggested Tailscale name, select its "<tailnet>" for the person to type over
+    if (!tailnetToFill.current || !field.current) return
+    tailnetToFill.current = false
+    const at = address.indexOf('<tailnet>')
+    if (at >= 0) {
+      field.current.focus()
+      field.current.setSelectionRange(at, at + '<tailnet>'.length)
+    }
+  }, [address])
+
+  function edit(value) {
+    attempt.current += 1
+    setAddress(value)
+    setProblem(null)
+    setResult(null)
+    setTesting(false)
+  }
+
+  /** Tests the address; saves it too when asked to and it is Fridge to Table. */
+  async function test({ andSave }) {
+    let checked
+    try {
+      checked = checkServer(address)
+    } catch (e) {
+      setProblem(e.message)
+      return
+    }
+    const mine = ++attempt.current
+    setProblem(null)
+    setResult(null)
+    setTesting(true)
+    const found = await testServer(checked)
+    if (mine !== attempt.current) return
+    setTesting(false)
+    setResult({ ...found, address: checked })
+    if (found.outcome !== 'ok') return
+    rememberWorked(checked)
+    setWorked(workedServers())
+    if (andSave) onSaved(saveServer(checked))
+  }
+
+  function saveAnyway() {
     try {
       onSaved(saveServer(address))
     } catch (e) {
@@ -32,17 +89,19 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
           <label className="server-field">
             <span>Server address</span>
             <input
+              ref={field}
               type="url"
               inputMode="url"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
+              list="server-suggestions"
               value={address}
-              onChange={(event) => {
-                setAddress(event.target.value)
-                setProblem(null)
-              }}
+              onChange={(event) => edit(event.target.value)}
             />
+            <datalist id="server-suggestions">
+              {[suggestion, ...others].filter(Boolean).map((each) => <option key={each} value={each} />)}
+            </datalist>
           </label>
         </IonItem>
       </IonList>
@@ -53,8 +112,38 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
         </IonNote>
       )}
       {problem && <p className="problem" role="alert">{problem}</p>}
+      {said?.ok && <div className="server-result" role="status"><IonNote color="success">{said.text}</IonNote></div>}
+      {said && !said.ok && <p className="problem server-result" role="alert">{said.text}</p>}
+      {suggestion && (
+        <div className="actions">
+          <IonButton
+            className="server-fill"
+            fill="outline"
+            onClick={() => {
+              tailnetToFill.current = true
+              edit(suggestion)
+            }}
+          >
+            Fill in {suggestion}
+          </IonButton>
+        </div>
+      )}
+      {others.length > 0 && (
+        <IonList inset className="server-worked">
+          <IonListHeader>Worked before</IonListHeader>
+          {others.map((each) => (
+            <IonItem key={each} button detail={false} onClick={() => edit(each)}>
+              <IonLabel>{each}</IonLabel>
+            </IonItem>
+          ))}
+        </IonList>
+      )}
       <div className="actions">
-        <IonButton expand="block" onClick={save}>Use this server</IonButton>
+        <IonButton expand="block" disabled={testing} onClick={() => test({ andSave: true })}>
+          {testing ? 'Testing…' : 'Use this server'}
+        </IonButton>
+        {said && !said.ok && <IonButton expand="block" fill="outline" onClick={saveAnyway}>Save anyway</IonButton>}
+        <IonButton expand="block" fill="clear" disabled={testing} onClick={() => test({ andSave: false })}>Test connection</IonButton>
         {onCancel && <IonButton expand="block" fill="clear" color="medium" onClick={onCancel}>Keep {current}</IonButton>}
       </div>
     </div>

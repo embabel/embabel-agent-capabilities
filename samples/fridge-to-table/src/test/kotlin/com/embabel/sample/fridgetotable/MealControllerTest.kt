@@ -24,6 +24,7 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -195,6 +196,17 @@ class MealControllerTest {
                 assertEquals(404, response.statusCode())
                 assertEquals(origin, response.allowedOrigin(), origin)
             }
+        }
+
+        @Test
+        fun `the hello says which app this is and its version, and the Capacitor origin may read it`() {
+            val response = get("/api/hello", "https://localhost")
+
+            assertEquals(200, response.statusCode())
+            assertEquals("https://localhost", response.allowedOrigin())
+            val hello = jacksonObjectMapper().readTree(response.body())
+            assertEquals("fridge-to-table", hello["app"].asString())
+            assertTrue(hello["version"].asString().isNotBlank(), "$hello")  // from the build's info, made by mvn
         }
 
         @Test
