@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.capabilities
 
+import java.util.Locale
+
 /**
  * The root of every capability interface: one thing a model provider can do, with a real method.
  *
@@ -242,9 +244,9 @@ fun List<DetectedObject>.describe(): String =
     if (isEmpty()) "No objects found."
     else joinToString("\n") { found ->
         val box = found.box
-        val score = found.score?.let { ", score %.2f".format(it) } ?: ""
+        val score = found.score?.let { ", score %.2f".format(Locale.ROOT, it) } ?: ""
         "%s: left %d%%, top %d%%, right %d%%, bottom %d%%%s".format(
-            found.label, percent(box.left), percent(box.top), percent(box.right), percent(box.bottom), score,
+            Locale.ROOT, found.label, percent(box.left), percent(box.top), percent(box.right), percent(box.bottom), score,
         )
     }
 

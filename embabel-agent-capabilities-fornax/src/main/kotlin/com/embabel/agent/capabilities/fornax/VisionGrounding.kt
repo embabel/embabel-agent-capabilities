@@ -18,6 +18,8 @@ package com.embabel.agent.capabilities.fornax
 import com.embabel.agent.capabilities.Box
 import com.embabel.agent.capabilities.DetectedObject
 import tools.jackson.core.JacksonException
+import tools.jackson.core.JsonToken
+import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 
@@ -47,17 +49,22 @@ internal object VisionGrounding {
     /**
      * The objects in the model's [answer]: the first JSON list in it, read leniently, since a model may wrap it in a
      * code fence or a sentence. An entry without a label or a usable box is left out; an answer with no list is none.
+     * The list is read one entry at a time, so an answer cut short at [MAX_TOKENS] keeps the entries before the cut.
      */
     fun objects(answer: String, json: ObjectMapper): List<DetectedObject> {
         val start = answer.indexOf('[')
-        val end = answer.lastIndexOf(']')
-        if (start < 0 || end <= start) return emptyList()
-        val list = try {
-            json.readTree(answer.substring(start, end + 1))
+        if (start < 0) return emptyList()
+        val entries = mutableListOf<JsonNode>()
+        val entry = json.readerFor(JsonNode::class.java).without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+        try {
+            json.createParser(answer.substring(start)).use { parser ->
+                parser.nextToken()
+                while (parser.nextToken().let { it != null && it != JsonToken.END_ARRAY }) entries.add(entry.readValue(parser))
+            }
         } catch (_: JacksonException) {
-            return emptyList()
+            // Not JSON from here on, or cut short: the entries read so far are the answer.
         }
-        return list.values().mapNotNull(::detected)
+        return entries.mapNotNull(::detected)
     }
 
     private fun detected(entry: JsonNode): DetectedObject? {

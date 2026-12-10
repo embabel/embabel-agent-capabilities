@@ -293,8 +293,10 @@ class FornaxCapabilitiesTest {
         fornax.models()
         key = null
         fornax.models()
+        key = " "
+        fornax.models()
 
-        assertEquals(listOf("Bearer first", "Bearer second", null), seen.map { it.headers["authorization"] })
+        assertEquals(listOf("Bearer first", "Bearer second", null, null), seen.map { it.headers["authorization"] })
     }
 
     @Test

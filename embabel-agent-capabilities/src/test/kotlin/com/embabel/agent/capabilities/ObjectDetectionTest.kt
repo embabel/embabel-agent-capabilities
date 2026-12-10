@@ -17,6 +17,7 @@ package com.embabel.agent.capabilities
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.Locale
 import kotlin.test.assertEquals
 
 class ObjectDetectionTest {
@@ -52,6 +53,20 @@ class ObjectDetectionTest {
             "cup: left 0%, top 25%, right 50%, bottom 100%",
             listOf(DetectedObject("cup", Box(0.0, 0.25, 0.5, 1.0))).describe(),
         )
+    }
+
+    @Test
+    fun `scores are described the same in every locale`() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            assertEquals(
+                "cup: left 0%, top 25%, right 50%, bottom 100%, score 0.90",
+                listOf(DetectedObject("cup", Box(0.0, 0.25, 0.5, 1.0), 0.9)).describe(),
+            )
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test

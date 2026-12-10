@@ -57,6 +57,16 @@ class VisionGroundingTest {
     }
 
     @Test
+    fun `keeps the boxes before an answer cut short at its token limit`() {
+        val answer = """[{"bbox_2d": [10, 20, 30, 40], "label": "apple"}, {"bbox_2d": [50, 60, 70, 80], "label": "cup"}, {"bbox_2d": [1"""
+
+        assertEquals(
+            listOf(DetectedObject("apple", Box(0.01, 0.02, 0.03, 0.04)), DetectedObject("cup", Box(0.05, 0.06, 0.07, 0.08))),
+            VisionGrounding.objects(answer, json),
+        )
+    }
+
+    @Test
     fun `an answer that isn't a list is no objects`() {
         assertEquals(emptyList(), VisionGrounding.objects("Nothing here.", json))
         assertEquals(emptyList(), VisionGrounding.objects("[not json]", json))
