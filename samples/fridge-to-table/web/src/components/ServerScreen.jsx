@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { IonButton, IonItem, IonLabel, IonList, IonListHeader, IonNote } from '@ionic/react'
+import {
+  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote,
+} from '@ionic/react'
+import { warning } from 'ionicons/icons'
 import { checkServer, EXAMPLE, rememberWorked, saveServer, workedServers } from '../lib/server.js'
 import { explain, testServer } from '../lib/connection.js'
 
@@ -80,11 +83,15 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
 
   return (
     <div className="server-screen">
-      <h2>Where is Fridge to Table running?</h2>
-      <p>
-        Give the address of the computer that runs the app. With Tailscale on that computer and on this phone, and
-        {' '}<code>tailscale serve --bg 8080</code> on the computer, it is the computer&apos;s Tailscale address.
-      </p>
+      <IonCard>
+        <IonCardHeader>
+          <IonCardTitle>Where is Fridge to Table running?</IonCardTitle>
+        </IonCardHeader>
+        <IonCardContent>
+          Give the address of the computer that runs the app. With Tailscale on that computer and on this phone, and
+          {' '}<code>tailscale serve --bg 8080</code> on the computer, it is the computer&apos;s Tailscale address.
+        </IonCardContent>
+      </IonCard>
       <IonList inset>
         <IonItem>
           <label className="server-field">
@@ -105,19 +112,23 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
             </datalist>
           </label>
         </IonItem>
+        {plain && (
+          <IonItem lines="none" className="server-warning">
+            <IonIcon slot="start" icon={warning} color="warning" aria-hidden="true" />
+            <IonLabel>
+              This address is plain HTTP: anyone on the network between this phone and the computer can see your
+              photos and requests. Prefer HTTPS.
+            </IonLabel>
+          </IonItem>
+        )}
       </IonList>
-      {plain && (
-        <IonNote color="warning" className="server-warning">
-          This address is plain HTTP: anyone on the network between this phone and the computer can see your photos
-          and requests. Prefer HTTPS.
-        </IonNote>
-      )}
       {problem && <p className="problem" role="alert">{problem}</p>}
       {said?.ok && <div className="server-result" role="status"><IonNote color="success">{said.text}</IonNote></div>}
       {said && !said.ok && <p className="problem server-result" role="alert">{said.text}</p>}
       {suggestion && (
-        <div className="actions">
+        <div className="ion-padding-horizontal">
           <IonButton
+            shape="round"
             className="server-fill"
             fill="outline"
             onClick={() => {
@@ -139,13 +150,13 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
           ))}
         </IonList>
       )}
-      <div className="actions">
-        <IonButton expand="block" disabled={testing} onClick={() => test({ andSave: true })}>
+      <div className="ion-padding-horizontal">
+        <IonButton shape="round" expand="block" disabled={testing} onClick={() => test({ andSave: true })}>
           {testing ? 'Testing…' : 'Use this server'}
         </IonButton>
-        {said && !said.ok && <IonButton expand="block" fill="outline" onClick={saveAnyway}>Save anyway</IonButton>}
-        <IonButton expand="block" fill="clear" disabled={testing} onClick={() => test({ andSave: false })}>Test connection</IonButton>
-        {onCancel && <IonButton expand="block" fill="clear" color="medium" onClick={onCancel}>Keep {current}</IonButton>}
+        {said && !said.ok && <IonButton shape="round" expand="block" fill="outline" onClick={saveAnyway}>Save anyway</IonButton>}
+        <IonButton shape="round" expand="block" fill="clear" disabled={testing} onClick={() => test({ andSave: false })}>Test connection</IonButton>
+        {onCancel && <IonButton shape="round" expand="block" fill="clear" color="medium" onClick={onCancel}>Keep {current}</IonButton>}
       </div>
     </div>
   )

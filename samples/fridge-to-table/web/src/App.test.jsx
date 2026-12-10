@@ -41,7 +41,7 @@ describe('App', () => {
     press(container, 'Use this server')
 
     await waitFor(() => expect(container.querySelector('.server-screen')).toBeNull())
-    expect(container.querySelector('button.photo-picker')).not.toBeNull()
+    expect(container.querySelector('ion-item.photo-picker')).not.toBeNull()
   })
 
   it('remembers the server, and lets it be changed from the toolbar', () => {
@@ -68,7 +68,7 @@ describe('App', () => {
     const { container } = render(<App />)
     expect(serverButton(container).disabled).toBe(false)
 
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
     await act(async () => press(container, 'Plan a meal'))
 
     expect(serverButton(container).disabled).toBe(true)
@@ -83,7 +83,7 @@ describe('App', () => {
       throw new TypeError('Failed to fetch')
     }))
     const { container } = render(<App />)
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
     await act(async () => press(container, 'Plan a meal'))
     expect(container.querySelector('[role=alert]').textContent).toContain("kitchen.example.ts.net didn't answer")
 

@@ -38,7 +38,7 @@ describe('PhotoPicker', () => {
     const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={onPhoto} />)
 
     expect(container.querySelector('input[type=file]')).toBeNull()
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
 
     expect(fetch).toHaveBeenCalledWith('https://localhost/_capacitor_file_/photo.jpg')
     const photo = onPhoto.mock.calls[0][0]
@@ -53,7 +53,7 @@ describe('PhotoPicker', () => {
     const onPhoto = vi.fn()
     const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={onPhoto} />)
 
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
 
     expect(onPhoto).not.toHaveBeenCalled()
     expect(container.querySelector('[role=alert]')).toBeNull()
@@ -64,7 +64,7 @@ describe('PhotoPicker', () => {
     camera.takePhoto.mockRejectedValue(new Error('Camera permission denied'))
     const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={vi.fn()} />)
 
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
 
     expect(container.querySelector('[role=alert]').textContent).toBe("The camera didn't give a photo: Camera permission denied")
   })

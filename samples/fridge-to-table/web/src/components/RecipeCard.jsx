@@ -1,4 +1,4 @@
-import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle } from '@ionic/react'
+import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonNote } from '@ionic/react'
 
 /** The recipe the chat model wrote, with the tips it was given. */
 export default function RecipeCard({ planned, tips }) {
@@ -17,10 +17,10 @@ export default function RecipeCard({ planned, tips }) {
         {tips.chosen.length > 0 && (
           <>
             <h2>Tips</h2>
-            <ul className="tips">{tips.chosen.map((each, i) => <li key={i}>{each}</li>)}</ul>
+            <ul>{tips.chosen.map((each, i) => <li key={i}>{each}</li>)}</ul>
           </>
         )}
-        <p className="credit">{planned.note}</p>
+        <p><IonNote>{planned.note}</IonNote></p>
       </IonCardContent>
     </IonCard>
   )

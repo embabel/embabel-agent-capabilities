@@ -1,30 +1,51 @@
-.photo-picker {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.8rem 0;
-  font-weight: 600;
-  color: var(--ion-color-primary);
-  cursor: pointer;
+/*
+ * Ionic's own components, palette and dark palette (main.jsx), in a warm, friendly style: an off-white page, rounded
+ * cards and lists with soft shadows, larger type and round buttons. In dark mode the page keeps Ionic's dark palette.
+ */
+@media (prefers-color-scheme: light) {
+  :root {
+    --ion-background-color: #f4f1ea;
+    --ion-background-color-rgb: 244, 241, 234;
+    --ion-toolbar-background: #f4f1ea;
+    --ion-item-background: #ffffff;
+    --ion-card-background: #ffffff;
+  }
 }
-.photo-picker ion-icon { font-size: 1.6rem; }
-.photo-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
-.preview, .dish {
-  display: block;
-  width: 100%;
-  border-radius: 8px;
+/*
+ * A soft kitchen picture behind the page, under a veil of the page's own background colour: thick enough that text on
+ * the page itself (a problem, in Ionic's danger colour) keeps a contrast of 4.5:1 over the lightest part of the picture
+ */
+ion-content {
+  --veil: rgba(var(--ion-background-color-rgb, 255, 255, 255), 0.86);
+  --background: linear-gradient(var(--veil), var(--veil)), url('./kitchen.webp') center / cover no-repeat,
+    var(--ion-background-color, #fff);
 }
+@media (prefers-color-scheme: dark) {
+  ion-content { --veil: rgba(var(--ion-background-color-rgb, 0, 0, 0), 0.95); }
+}
+
+ion-toolbar { --border-width: 0; }
+ion-title { font-weight: 700; }
+ion-card, ion-list.list-md.list-inset, ion-list.list-ios.list-inset {
+  border-radius: 20px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07);
+}
+ion-card-title { font-size: 1.4rem; font-weight: 700; }
+ion-card-content { font-size: 1rem; }
+ion-card-content h2 { margin-top: 0.75rem; font-weight: 700; color: var(--ion-text-color, #000); }
+ion-button { text-transform: none; font-weight: 600; }
+ion-button[expand='block'] { --padding-top: 14px; --padding-bottom: 14px; min-height: 48px; }
+
+.preview, .dish { display: block; width: 100%; border-radius: 8px; }
 .preview { max-width: calc(100% - 32px); margin: 0 16px 12px; }
 
-.actions { display: grid; gap: 0.5rem; margin: 0 16px 16px; }
-
+/* The boxes round the ingredients found, in Ionic's warning colour */
 .marked { position: relative; margin: 0; }
 .marked img { display: block; width: 100%; border-radius: 8px; }
 .marked .box {
   position: absolute;
-  border: 2px solid #ffc400;
+  border: 2px solid var(--ion-color-warning);
   border-radius: 3px;
   box-sizing: border-box;
 }
@@ -36,26 +57,19 @@
   font-size: 0.75rem;
   line-height: 1.4em;
   white-space: nowrap;
-  color: #202020;
-  background: #ffc400;
+  color: var(--ion-color-warning-contrast);
+  background: var(--ion-color-warning);
   border-radius: 3px 3px 0 0;
 }
 
-.credit { margin-top: 0.5rem; font-size: 0.8rem; color: var(--ion-color-medium); }
-.asked { margin: 0 16px; font-style: italic; }
 .problem { margin: 0 16px; color: var(--ion-color-danger); }
 audio { width: 100%; margin-top: 0.75rem; }
-ion-card-content h2 { margin-top: 0.75rem; font-weight: 600; }
 
 /* The spinner takes the place of a step's icon while it runs */
 ion-item > ion-spinner[slot='start'] { width: 24px; height: 24px; margin-inline-end: 32px; }
 
-/* In the Android app the photo is taken by the phone's camera, from a button that looks like the browser's picker */
-button.photo-picker { background: none; border: 0; font: inherit; text-align: start; }
-
-.server-screen h2 { margin: 0.5rem 16px; font-size: 1.25rem; }
-.server-screen p { margin: 0.5rem 16px; }
-.server-warning, .server-result { display: block; margin: 0 16px 12px; }
+/* The server address: a plain input, styled as an Ionic stacked label and field */
+.server-result { display: block; margin: 0 16px 12px; }
 .server-field { display: grid; gap: 0.3rem; width: 100%; padding: 0.6rem 0; }
 .server-fill { text-transform: none; } /* an address, as it will be typed */
 .server-field span { font-size: 0.8rem; color: var(--ion-color-medium); }
