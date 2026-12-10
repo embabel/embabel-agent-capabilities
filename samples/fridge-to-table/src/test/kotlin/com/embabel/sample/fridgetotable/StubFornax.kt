@@ -1,0 +1,120 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.net.URI
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.imageio.ImageIO
+
+/**
+ * A stand-in for a Fornax4j server, answering each route the agent uses as fornax-server does, with no models.
+ *
+ * @param models the model ids `GET /v1/models` lists, with their capability
+ * @param notLoaded routes that answer 409 `model_not_loaded`, as a server started with `--load explicit` does
+ * @param found what the vision model answers when asked for boxes
+ */
+class StubFornax(
+    private val models: Map<String, String> = DEFAULT_MODELS,
+    private val notLoaded: Set<String> = emptySet(),
+    private val found: String = FOUND,
+) : AutoCloseable {
+
+    /** Each request's path, in the order they came. */
+    val paths: MutableList<String> = CopyOnWriteArrayList()
+
+    /** Each request's body, by path, the latest kept. */
+    val bodies: MutableMap<String, String> = mutableMapOf()
+
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { exchange -> exchange.use(::answer) }
+        start()
+    }
+
+    val url: URI get() = URI.create("http://127.0.0.1:${server.address.port}")
+
+    override fun close() = server.stop(0)
+
+    private fun answer(exchange: HttpExchange) {
+        val path = exchange.requestURI.path
+        val body = exchange.requestBody.readAllBytes()
+        paths += path
+        bodies[path] = String(body, Charsets.ISO_8859_1)
+        if (path in notLoaded) {
+            return exchange.reply(409, """{"error": {"message": "Not loaded", "type": "invalid_request_error", "code": "model_not_loaded"}}""")
+        }
+        when (path) {
+            "/v1/models" -> exchange.reply(200, """{"object": "list", "data": [${
+                models.entries.joinToString { (id, capability) ->
+                    """{"id": "$id", "state": {"status": "loaded"}, "capabilities": ["$capability"]}"""
+                }
+            }]}""")
+            "/v1/audio/transcriptions" -> exchange.reply(200, """{"text": " $HEARD", "language": "english", "duration": 2.5, "segments": []}""")
+            "/v1/chat/completions" -> exchange.reply(200, """{"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "stub",
+                "choices": [{"index": 0, "finish_reason": "stop", "logprobs": null,
+                  "message": {"role": "assistant", "refusal": null, "content": ${quoted(chat(bodies.getValue(path)))}}}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}""")
+            "/v1/rerank" -> exchange.reply(200, """{"results": [
+                {"index": 2, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.5}, {"index": 4, "relevance_score": 0.1}
+            ]}""")
+            "/v1/images/generations" -> exchange.reply(200, """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(PICTURE)}"}]}""")
+            "/v1/audio/speech" -> exchange.reply(200, WAV, "audio/wav")
+            else -> exchange.reply(404, """{"error": {"message": "No route $path", "code": "not_found"}}""")
+        }
+    }
+
+    /** Boxes for a request with a picture in it; otherwise a recipe, as a chat model answering for Embabel would. */
+    private fun chat(request: String) =
+        if ("image_url" in request) found
+        else """{"title": "Spinach and cheddar omelette", "ingredients": ["3 eggs", "a handful of spinach", "30 g cheddar"],
+            "steps": ["Beat the eggs.", "Wilt the spinach.", "Cook the omelette and fold in the cheese."], "minutes": 15}"""
+
+    private fun HttpExchange.reply(status: Int, body: String) = reply(status, body.toByteArray(), "application/json")
+
+    private fun HttpExchange.reply(status: Int, body: ByteArray, type: String) {
+        responseHeaders.add("Content-Type", type)
+        sendResponseHeaders(status, body.size.toLong())
+        responseBody.write(body)
+    }
+
+    companion object {
+        val DEFAULT_MODELS = mapOf(
+            "qwen3-vl-4b" to "vision",
+            "whisper-base.en" to "transcription",
+            "kokoro" to "speech",
+            "flux2-klein" to "image",
+            "qwen3-reranker-0.6b" to "rerank",
+        )
+
+        const val HEARD = "Something quick and vegetarian, please."
+
+        /** What the vision model finds: eggs and spinach, on Qwen3-VL's 0 to 1000 grid. */
+        const val FOUND = """[{"bbox_2d": [100, 200, 300, 400], "label": "eggs"}, {"bbox_2d": [500, 250, 750, 600], "label": "spinach"}]"""
+
+        /** A small PNG, to stand for a picture of the dish. */
+        val PICTURE: ByteArray = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+
+        /** The first bytes of a WAV, to stand for speech. */
+        val WAV: ByteArray = "RIFF$\u0000\u0000\u0000WAVEfmt ".toByteArray()
+
+        private fun quoted(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+    }
+}

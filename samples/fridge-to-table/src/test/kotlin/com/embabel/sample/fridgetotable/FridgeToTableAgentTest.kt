@@ -1,0 +1,251 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.capabilities.Box
+import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.DetectedObject
+import com.embabel.agent.capabilities.DirectoryMediaStore
+import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import com.embabel.agent.test.unit.FakeOperationContext
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Each action against a stub Fornax4j server. */
+class FridgeToTableAgentTest {
+
+    @TempDir
+    lateinit var media: Path
+
+    private var fornax = StubFornax()
+
+    @AfterEach
+    fun stop() = fornax.close()
+
+    /** As the app's own settings: every model named but the reranker, which the server picks. */
+    private val choices = ModelChoices(
+        chat = "a-hosted-model", detection = "qwen3-vl-4b", transcription = "whisper-base.en", image = "flux2-klein", speech = "kokoro",
+    )
+
+    private val store by lazy { DirectoryMediaStore(media) }
+
+    private fun agent(server: StubFornax = fornax): FridgeToTableAgent {
+        if (server !== fornax) {
+            fornax.close()
+            fornax = server
+        }
+        val provider = FornaxCapabilities(server.url)
+        val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url)
+        return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled())
+    }
+
+    private val photo by lazy { FridgePhoto(Media.png(StubFornax.PICTURE), "photo.png") }
+
+    private val eggsAndSpinach = Ingredients(
+        listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4)), DetectedObject("spinach", Box(0.5, 0.2, 0.7, 0.6)), DetectedObject("eggs", Box(0.3, 0.2, 0.4, 0.4))),
+        null,
+        "Ingredients found by qwen3-vl-4b, on this computer",
+    )
+
+    private val omelette = PlannedRecipe(
+        Recipe("Spinach omelette", listOf("3 eggs", "spinach"), listOf("Beat the eggs.", "Cook them with the spinach."), 15),
+        "Recipe written by a-hosted-model",
+    )
+
+    @Test
+    fun `a voice note is written down, and says by which model`() {
+        val request = agent().transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
+
+        assertEquals(StubFornax.HEARD, request.text)
+        assertEquals("Written down by whisper-base.en, on this computer", request.note)
+        assertTrue(request.ran)
+        assertTrue("name=\"model\"\r\n\r\nwhisper-base.en" in fornax.bodies.getValue("/v1/audio/transcriptions"))
+    }
+
+    @Test
+    fun `the ingredients are found, and the photo is marked with them`() {
+        val ingredients = agent().findIngredients(photo)
+
+        assertEquals(listOf("eggs", "spinach"), ingredients.names)
+        assertEquals(Box(0.1, 0.2, 0.3, 0.4), ingredients.found.first().box)
+        assertEquals("Ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        val marked = assertNotNull(store.load(assertNotNull(ingredients.markedPhotoId)))
+        assertEquals(Media.PNG, marked.mimeType)
+    }
+
+    @Test
+    fun `the tips are the reranker's best three of the bundled notes`() {
+        val notes = CookingNotes.bundled().notes
+
+        val tips = agent().pickTips(Request("Something quick", "Typed"), eggsAndSpinach)
+
+        assertEquals(listOf(notes[2], notes[0], notes[4]), tips.chosen)
+        assertEquals("Tips picked by qwen3-reranker-0.6b, on this computer", tips.note)
+        val sent = fornax.bodies.getValue("/v1/rerank")
+        assertTrue("\"query\":\"Something quick. eggs, spinach\"" in sent, sent)
+        assertTrue("\"top_n\":3" in sent, sent)
+    }
+
+    @Test
+    fun `with nothing asked and nothing found, the tips are for a simple meal`() {
+        agent().pickTips(Request("", "Typed"), Ingredients(emptyList(), null, "No ingredients found"))
+
+        assertTrue("\"query\":\"A simple meal\"" in fornax.bodies.getValue("/v1/rerank"))
+    }
+
+    @Test
+    fun `the chat model writes the recipe from the request, the ingredients and the tips`() {
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+
+        val planned = agent().planRecipe(Request("Something quick", "Typed"), eggsAndSpinach, Tips(listOf("Salt eggs late."), "Tips picked"), context)
+
+        assertEquals(omelette.recipe, planned.recipe)
+        assertEquals("Recipe written by a-hosted-model", planned.note)
+        val prompt = context.llmInvocations.single().prompt
+        for (expected in listOf("Something quick", "eggs, spinach", "Salt eggs late.")) assertTrue(expected in prompt, prompt)
+        assertEquals("a-hosted-model", context.llmInvocations.single().interaction.llm.model)
+    }
+
+    @Test
+    fun `the dish is drawn and saved`() {
+        val picture = agent().drawDish(omelette)
+
+        assertEquals("Dish drawn by flux2-klein, on this computer", picture.note)
+        assertEquals(Media.png(StubFornax.PICTURE), store.load(assertNotNull(picture.id)))
+        assertTrue("Spinach omelette, made with 3 eggs, spinach" in fornax.bodies.getValue("/v1/images/generations"))
+    }
+
+    @Test
+    fun `the recipe is read aloud and saved`() {
+        val audio = agent().readAloud(omelette)
+
+        assertEquals("Read aloud by kokoro, on this computer", audio.note)
+        assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
+        assertTrue("Step 2. Cook them with the spinach." in fornax.bodies.getValue("/v1/audio/speech"))
+    }
+
+    @Test
+    fun `a model that isn't loaded makes only its own step say so`() {
+        val agent = agent(StubFornax(notLoaded = setOf("/v1/images/generations")))
+
+        val picture = agent.drawDish(omelette)
+        val audio = agent.readAloud(omelette)
+
+        assertNull(picture.id)
+        assertFalse(picture.ran)
+        assertEquals("No picture: flux2-klein can't run now (model_not_loaded)", picture.note)
+        assertTrue(audio.ran)
+    }
+
+    @Test
+    fun `a model the server doesn't have is not asked`() {
+        val agent = agent(StubFornax(models = StubFornax.DEFAULT_MODELS - "whisper-base.en"))
+
+        val request = agent.transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
+
+        assertEquals("", request.text)
+        assertEquals("Not written down: whisper-base.en isn't on the Fornax4j server", request.note)
+        assertFalse("/v1/audio/transcriptions" in fornax.paths)
+    }
+
+    @Test
+    fun `with no reranker named and none on the server, there are no tips`() {
+        val agent = agent(StubFornax(models = StubFornax.DEFAULT_MODELS - "qwen3-reranker-0.6b"))
+
+        val tips = agent.pickTips(Request("Soup", "Typed"), eggsAndSpinach)
+
+        assertEquals(Tips(emptyList(), "No tips: there is no rerank model on the Fornax4j server", ran = false), tips)
+    }
+
+    @Test
+    fun `the detection model's second name for the same thing is left out`() {
+        val agent = agent(StubFornax(found = """[{"bbox_2d": [440, 363, 666, 667], "label": "spinach"}, {"bbox_2d": [440, 363, 666, 667], "label": "lettuce"}]"""))
+
+        assertEquals(listOf("spinach"), agent.findIngredients(photo).names)
+    }
+
+    @Test
+    fun `a photo with nothing recognisable has no marked photo, and the recipe isn't told the photo was unreadable`() {
+        val agent = agent(StubFornax(found = "[]"))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertTrue(ingredients.ran)
+        assertNull(ingredients.markedPhotoId)
+        assertEquals("No ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+        agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)
+        val prompt = context.llmInvocations.single().prompt
+        assertTrue("nothing that could be recognised" in prompt, prompt)
+        assertFalse("couldn't be read" in prompt, prompt)
+    }
+
+    @Test
+    fun `when the ingredients can't be found, the recipe is told the photo couldn't be read`() {
+        val agent = agent(StubFornax(notLoaded = setOf("/v1/chat/completions")))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertFalse(ingredients.ran)
+        assertEquals("No ingredients found: qwen3-vl-4b can't run now (model_not_loaded)", ingredients.note)
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+        agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)
+        assertTrue("couldn't be read" in context.llmInvocations.single().prompt)
+    }
+
+    @Test
+    fun `the recipe is told whether nothing was asked or the voice note couldn't be written down`() {
+        val agent = agent(StubFornax(notLoaded = setOf("/v1/audio/transcriptions")))
+        fun prompt(request: Request) = FakeOperationContext().run {
+            expectResponse(omelette.recipe)
+            agent.planRecipe(request, eggsAndSpinach, Tips(emptyList(), "Tips"), this)
+            llmInvocations.single().prompt
+        }
+
+        val unheard = agent.transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
+
+        assertFalse(unheard.ran)
+        val notWrittenDown = prompt(unheard)
+        assertTrue("They asked by voice, but it couldn't be written down." in notWrittenDown, notWrittenDown)
+        val nothingAsked = prompt(Request("", "Typed"))
+        assertTrue("They didn't ask for anything in particular." in nothingAsked, nothingAsked)
+        assertFalse("They asked: They" in nothingAsked, nothingAsked)
+        assertTrue("They asked: Soup" in prompt(Request("Soup", "Typed")))
+    }
+
+    @Test
+    fun `the meal is everything the steps made`() {
+        val request = Request("Something quick", "Typed")
+        val tips = Tips(emptyList(), "No tips", ran = false)
+        val picture = DishPicture("dish.png", "Dish drawn")
+        val audio = RecipeAudio("recipe.wav", "Read aloud")
+
+        val meal = agent().serve(photo, request, eggsAndSpinach, tips, omelette, picture, audio)
+
+        assertEquals(Meal("photo.png", request, eggsAndSpinach, tips, omelette, picture, audio), meal)
+    }
+}

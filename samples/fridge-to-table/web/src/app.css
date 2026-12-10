@@ -1,0 +1,51 @@
+.photo-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.8rem 0;
+  font-weight: 600;
+  color: var(--ion-color-primary);
+  cursor: pointer;
+}
+.photo-picker ion-icon { font-size: 1.6rem; }
+.photo-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+.preview, .dish {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+.preview { max-width: calc(100% - 32px); margin: 0 16px 12px; }
+
+.actions { display: grid; gap: 0.5rem; margin: 0 16px 16px; }
+
+.marked { position: relative; margin: 0; }
+.marked img { display: block; width: 100%; border-radius: 8px; }
+.marked .box {
+  position: absolute;
+  border: 2px solid #ffc400;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+.marked .box span {
+  position: absolute;
+  top: -1.4em;
+  left: -2px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  line-height: 1.4em;
+  white-space: nowrap;
+  color: #202020;
+  background: #ffc400;
+  border-radius: 3px 3px 0 0;
+}
+
+.credit { margin-top: 0.5rem; font-size: 0.8rem; color: var(--ion-color-medium); }
+.asked { margin: 0 16px; font-style: italic; }
+.problem { margin: 0 16px; color: var(--ion-color-danger); }
+audio { width: 100%; margin-top: 0.75rem; }
+ion-card-content h2 { margin-top: 0.75rem; font-weight: 600; }
+
+/* The spinner takes the place of a step's icon while it runs */
+ion-item > ion-spinner[slot='start'] { width: 24px; height: 24px; margin-inline-end: 32px; }

@@ -1,0 +1,130 @@
+# Fridge to Table
+
+Take a photo of your fridge and say or type what you'd like. Fridge to Table finds the ingredients, plans a recipe,
+draws the dish and reads the recipe aloud. One [Embabel](https://github.com/embabel/embabel-agent) agent does it, using
+every capability in this library.
+
+![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.jpg)
+
+## What it does
+
+The agent, [`FridgeToTableAgent`](src/main/kotlin/com/embabel/sample/fridgetotable/FridgeToTableAgent.kt), has one
+action per step. Embabel plans their order from what each one takes and makes.
+
+| Step | Capability | Model |
+|---|---|---|
+| `transcribeRequest`: write down the voice note (skipped when the request is typed) | `Transcription` | `whisper-base.en` |
+| `findIngredients`: find the ingredients, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
+| `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
+| `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
+| `drawDish`: draw the finished dish | `ImageGeneration` | `flux2-klein` |
+| `readAloud`: read the recipe aloud | `SpeechSynthesis` | `kokoro` |
+
+A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
+names the model that did it, as in "Ingredients found by qwen3-vl-4b, on this computer". If a model is missing or can't
+run, only its own step says so and the rest carry on. Without an image model, for example, the recipe still comes, just
+with no picture.
+
+The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
+
+## Start the models
+
+Every model except the chat model runs on a [Fornax4j](https://fornax4j.org) server:
+
+```sh
+fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein \
+    -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
+```
+
+Fornax4j downloads the models the first time, about 17 GB in all, most of it `flux2-klein`. The sample looks for the
+server at `http://127.0.0.1:54154`. Set `FORNAX_URL` (and `FORNAX_API_KEY`, if the server has a key) to use another.
+
+## Run it
+
+Build the page, then the app. The page needs Node.js 22 or later:
+
+```sh
+cd samples/fridge-to-table/web
+npm ci && npm run build
+cd ../../..
+mvn -pl samples/fridge-to-table -am package -DskipTests
+```
+
+The chat model is a hosted one by default: Embabel's default OpenAI model. To run with it:
+
+```sh
+OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar
+```
+
+Then open http://localhost:8080. To use another OpenAI model, add `--embabel.models.default-llm=<model>`. To use another
+provider, swap `embabel-agent-starter-openai` in the [`pom.xml`](pom.xml) for that provider's Embabel starter.
+
+### Everything on your computer
+
+To use a chat model on the same Fornax4j server, add one to the server (`-m qwen3-4b`, say) and turn on the `local`
+profile:
+
+```sh
+SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar
+```
+
+`CHAT_MODEL` picks another of the server's chat models (the default is `qwen3-4b`).
+
+### The models for each step
+
+Each step's model is set in [`application.yml`](src/main/resources/application.yml) under `fridge-to-table.models`. A
+step with no model set uses the readiest model on the server that can do it (the `CapabilityRegistry` picks it). The
+reranker is picked this way.
+
+## The API
+
+The page uses an HTTP API, which any other client can use too:
+
+- `POST /api/runs` starts a run. It takes multipart form data: a `photo` (PNG, JPEG, GIF or BMP), and either a `voice`
+  note (a WAV) or a typed `request`. It answers `{"id": "..."}` at once.
+- `GET /api/runs/{id}/events` streams the run as server-sent events. Each `step` event gives a step's state (`waiting`,
+  `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A final `meal` event carries
+  everything the run made, and a `failed` event says why a run stopped.
+- `GET /api/media/{id}` serves a picture or a recording the run saved.
+
+## On your phone
+
+Phone browsers allow the camera and microphone only on HTTPS pages. The simplest way is
+[Tailscale](https://tailscale.com):
+
+1. Install Tailscale on the computer that runs the sample, and on your phone.
+2. On the computer, run `tailscale serve --bg 8080`.
+3. On the phone, open `https://<machine>.<tailnet>.ts.net`.
+
+Without Tailscale, put an HTTPS proxy in front of the sample, such as [Caddy](https://caddyserver.com), with
+`caddy reverse-proxy --from <computer's name or address> --to localhost:8080`. Then install Caddy's local certificate
+authority on the phone so that it trusts the page.
+
+The sample listens only on this computer (`127.0.0.1`) and has no login. Expose it only to your own devices.
+
+## Tests
+
+```sh
+mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
+cd samples/fridge-to-table/web && npm test          # the step list, the boxes, following a run and the WAV encoding
+```
+
+Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium
+(the one installed; `CHROME_PATH` picks another), at a phone's size, against the stub server.
+
+The live test runs the whole flow, with the photo and voice note below, against a real server that has every model,
+the chat model too:
+
+```sh
+fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein -m qwen3-4b \
+    -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
+FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
+```
+
+## Credits
+
+- The fridge photo, [`fridge.jpg`](src/test/resources/fridge.jpg), was made for this sample with FLUX.2 [klein] 4B
+  (`flux2-klein`) on Fornax4j.
+- The voice note, [`request.wav`](src/test/resources/request.wav) ("Something quick and vegetarian for two, please.
+  Nothing too spicy."), was spoken for this sample by Kokoro 82M (`kokoro`, voice `af_heart`) on Fornax4j.
+- The cooking notes were written for this sample.

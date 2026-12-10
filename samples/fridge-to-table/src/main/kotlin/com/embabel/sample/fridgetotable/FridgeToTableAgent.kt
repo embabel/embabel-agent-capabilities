@@ -1,0 +1,166 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.api.annotation.AchievesGoal
+import com.embabel.agent.api.annotation.Action
+import com.embabel.agent.api.annotation.Agent
+import com.embabel.agent.api.common.OperationContext
+import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.DetectionRequest
+import com.embabel.agent.capabilities.ImageGeneration
+import com.embabel.agent.capabilities.ImageRequest
+import com.embabel.agent.capabilities.MediaStore
+import com.embabel.agent.capabilities.ObjectDetection
+import com.embabel.agent.capabilities.RerankRequest
+import com.embabel.agent.capabilities.Reranking
+import com.embabel.agent.capabilities.SpeechRequest
+import com.embabel.agent.capabilities.SpeechSynthesis
+import com.embabel.agent.capabilities.Transcription
+import com.embabel.agent.capabilities.TranscriptionRequest
+
+/**
+ * From a photo of the fridge and a request to a recipe, a picture of the dish, and the recipe read aloud.
+ *
+ * Each action uses one capability, and Embabel plans the order from what each takes and makes. A model that is
+ * missing or can't run makes only its own step say so: the others carry on with what they have.
+ */
+@Agent(description = "Plan a meal from a photo of the fridge and a request, typed or spoken")
+class FridgeToTableAgent(
+    private val transcription: Transcription,
+    private val detection: ObjectDetection,
+    private val reranking: Reranking,
+    private val images: ImageGeneration,
+    private val speech: SpeechSynthesis,
+    private val store: MediaStore,
+    private val models: Models,
+    private val notes: CookingNotes,
+) {
+
+    /** A spoken request becomes text. A typed one is already a [Request], so this doesn't run. */
+    @Action
+    fun transcribeRequest(voice: VoiceNote): Request = using(
+        Step.TRANSCRIBE,
+        unavailable = { Request("", "Not written down: $it", ran = false) },
+    ) { model, named ->
+        val heard = transcription.transcribe(TranscriptionRequest(voice.audio, model, language = "en"))
+        Request(heard.text.trim(), "Written down by $named")
+    }
+
+    /** The ingredients in the photo, and the photo with a box round each. */
+    @Action
+    fun findIngredients(photo: FridgePhoto): Ingredients = using(
+        Step.FIND,
+        unavailable = { Ingredients(emptyList(), null, "No ingredients found: $it", ran = false) },
+    ) { model, named ->
+        // A model may name one thing twice (spinach, and lettuce, in the same place): the first name is kept
+        val found = detection.detectObjects(DetectionRequest(photo.picture, model, LOOK_FOR)).distinctBy { it.box }
+        val marked = if (found.isEmpty()) null else store.save(MarkedPhoto.mark(photo.picture, found)).id
+        Ingredients(found, marked, "${if (found.isEmpty()) "No ingredients" else "Ingredients"} found by $named")
+    }
+
+    /** The cooking notes that best fit the request and what's in the fridge. */
+    @Action
+    fun pickTips(request: Request, ingredients: Ingredients): Tips = using(
+        Step.TIPS,
+        unavailable = { Tips(emptyList(), "No tips: $it", ran = false) },
+    ) { model, named ->
+        val query = listOf(request.text, ingredients.names.joinToString(", ").ifEmpty { null })
+            .filter { !it.isNullOrBlank() }
+            .joinToString(". ")
+            .ifBlank { "A simple meal" }
+        val best = reranking.rerank(RerankRequest(query, notes.notes, model, topN = TIPS))
+        Tips(best.map { it.document }, "Tips picked by $named")
+    }
+
+    /** The chat model writes the recipe from what was found, what was asked, and the tips. */
+    @Action
+    fun planRecipe(request: Request, ingredients: Ingredients, tips: Tips, context: OperationContext): PlannedRecipe {
+        val chat = models.forStep(Step.PLAN)
+        val recipe = context.ai().withLlm(chat.model!!).createObject(
+            """
+            Plan one dish for a home cook.
+            ${if (request.text.isNotBlank()) "They asked: ${request.text}" else if (request.ran) "They didn't ask for anything in particular." else "They asked by voice, but it couldn't be written down."}
+            In their fridge: ${ingredients.names.joinToString(", ").ifEmpty { if (ingredients.ran) "nothing that could be recognised" else "unknown (the photo couldn't be read)" }}.
+            Use mostly what's in the fridge, plus common pantry staples such as oil, salt, flour and spices.
+            ${if (tips.chosen.isEmpty()) "" else "Where they fit, follow these notes:\n" + tips.chosen.joinToString("\n") { "- $it" }}
+            Keep it to at most eight short steps.
+            """.trimIndent(),
+            Recipe::class.java,
+        )
+        return PlannedRecipe(recipe, "Recipe written by ${chat.named}")
+    }
+
+    /** A picture of the finished dish. */
+    @Action
+    fun drawDish(planned: PlannedRecipe): DishPicture = using(
+        Step.DRAW,
+        unavailable = { DishPicture(null, "No picture: $it", ran = false) },
+    ) { model, named ->
+        val recipe = planned.recipe
+        val prompt = "${recipe.title}, made with ${recipe.ingredients.take(6).joinToString(", ")}, freshly plated on a " +
+            "simple dish on a wooden kitchen table, soft daylight, appetising food photography"
+        val picture = images.generateImages(ImageRequest(prompt, model, width = 768, height = 768)).first()
+        DishPicture(store.save(picture).id, "Dish drawn by $named")
+    }
+
+    /** The recipe, read aloud. */
+    @Action
+    fun readAloud(planned: PlannedRecipe): RecipeAudio = using(
+        Step.READ,
+        unavailable = { RecipeAudio(null, "Not read aloud: $it", ran = false) },
+    ) { model, named ->
+        val audio = speech.speak(SpeechRequest(planned.recipe.spoken(), model))
+        RecipeAudio(store.save(audio).id, "Read aloud by $named")
+    }
+
+    @AchievesGoal(description = "A meal is planned, drawn and read aloud")
+    @Action
+    fun serve(
+        photo: FridgePhoto,
+        request: Request,
+        ingredients: Ingredients,
+        tips: Tips,
+        recipe: PlannedRecipe,
+        picture: DishPicture,
+        audio: RecipeAudio,
+    ) = Meal(photo.id, request, ingredients, tips, recipe, picture, audio)
+
+    /**
+     * Runs [run] with the step's model (its id and its name for the page), or answers [unavailable] with the reason
+     * when there is no model for the step, or it can't run now.
+     */
+    private inline fun <T> using(step: Step, unavailable: (String) -> T, run: (String, String) -> T): T {
+        val choice = models.forStep(step)
+        val model = choice.model ?: return unavailable(choice.whyNot!!)
+        return try {
+            run(model, choice.named)
+        } catch (e: CapabilityUnavailableException) {
+            unavailable("$model can't run now (${e.code})")
+        }
+    }
+
+    companion object {
+        /** What the detection model looks for: what a home fridge often holds, at most [DetectionRequest.MAX_LOOK_FOR]. */
+        val LOOK_FOR = listOf(
+            "egg", "cheese", "tomato", "spinach", "lettuce", "pepper", "lemon", "lime", "yogurt", "milk",
+            "butter", "carrot", "onion", "cucumber", "mushroom", "chicken", "fish", "bread", "apple", "herbs",
+        )
+
+        /** How many cooking notes to keep. */
+        const val TIPS = 3
+    }
+}
