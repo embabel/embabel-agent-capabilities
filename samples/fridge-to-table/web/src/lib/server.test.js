@@ -26,6 +26,9 @@ describe('checkServer', () => {
     expect(() => checkServer('')).toThrow('isn’t a web address')
     expect(() => checkServer('ftp://kitchen.example')).toThrow('must start with https://')
     expect(() => checkServer('https://kitchen.example/?x=1')).toThrow('nothing after it')
+    expect(() => checkServer('https://kitchen.example/#top')).toThrow('nothing after it')
+    expect(() => checkServer('https://cook:secret@kitchen.example')).toThrow('nothing after it')
+    expect(() => checkServer('javascript:alert(1)')).toThrow('must start with https://')
   })
 })
 

@@ -55,6 +55,23 @@ describe('App', () => {
     expect(container.querySelector('.server-screen')).toBeNull()
   })
 
+  it('keeps the server from being changed while a run is going', async () => {
+    native.is = true
+    localStorage.setItem('fridge-to-table.server', 'https://kitchen.example.ts.net')
+    vi.stubGlobal('fetch', vi.fn(async (url) => (url.includes('_capacitor_file_')
+      ? new Response('jpeg')
+      : new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))))
+    // The run's events never come, so it stays running
+    vi.stubGlobal('EventSource', class { addEventListener() {} close() {} })
+    const { container } = render(<App />)
+    expect(serverButton(container).disabled).toBe(false)
+
+    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => press(container, 'Plan a meal'))
+
+    expect(serverButton(container).disabled).toBe(true)
+  })
+
   it('clears what was planned on one server once another is chosen, and keeps it when the same one is', async () => {
     native.is = true
     localStorage.setItem('fridge-to-table.server', 'https://kitchen.example.ts.net')

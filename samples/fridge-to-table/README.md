@@ -87,8 +87,8 @@ The page uses an HTTP API, which any other client can use too:
   everything the run made, and a `failed` event says why a run stopped.
 - `GET /api/media/{id}` serves a picture or a recording the run saved.
 
-The API admits one other origin besides the page's own: Capacitor's (`https://localhost`, and `capacitor://localhost`
-on iOS), where the Android app's page runs.
+Besides the page's own origin, the API admits only Capacitor's (`https://localhost`, and `capacitor://localhost` on
+iOS), where the Android app's page runs.
 
 ## On your phone
 
