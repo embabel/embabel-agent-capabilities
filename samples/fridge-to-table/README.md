@@ -86,7 +86,7 @@ The page uses an HTTP API, which any other client can use too:
   `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A final `meal` event carries
   everything the run made, and a `failed` event says why a run stopped.
 - `GET /api/media/{id}` serves a picture or a recording the run saved.
-- `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0"}`. The
+- `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0-SNAPSHOT"}`. The
   Android app calls it to test a server address.
 
 Besides the page's own origin, the API admits only Capacitor's (`https://localhost`, and `capacitor://localhost` on
