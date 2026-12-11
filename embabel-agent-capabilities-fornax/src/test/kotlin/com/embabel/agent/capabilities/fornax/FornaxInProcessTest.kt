@@ -142,6 +142,7 @@ class FornaxInProcessTest {
 
         val e = assertThrows<CapabilityUnavailableException> { capabilities.speak(SpeechRequest("hi", model = "kokoro")) }
         assertEquals("insufficient_disk", e.code)
+        assertEquals("Downloading kokoro (300 MB) into the Hugging Face cache before its first use", logged().first())
         assertTrue(logged().last().startsWith("Couldn't download kokoro: "), logged().last())
 
         FakeEngine.failure = null

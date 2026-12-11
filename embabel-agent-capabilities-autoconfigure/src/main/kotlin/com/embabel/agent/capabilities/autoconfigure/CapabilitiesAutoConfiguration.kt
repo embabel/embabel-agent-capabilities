@@ -50,7 +50,9 @@ import java.util.ServiceLoader
  *
  * The models run on the Fornax4j Server at `embabel.capabilities.fornax.url` when it is set, and in-process, in this
  * JVM, when it isn't; `embabel.capabilities.fornax.mode` (`in-process` or `server`) overrides that. An application may
- * give its own [FornaxConfig] bean instead (to put some models on another server, say), or its own [Fornax].
+ * give its own [FornaxConfig] bean instead (to put some models on another server, say), or its own [Fornax]: with the
+ * [FornaxConfig] it was opened with as a bean too, as a [Fornax] doesn't say where it runs its models, and the provider
+ * downloads in-process only the models the config keeps in-process.
  *
  * Runs before [CapabilitiesAutoConfiguration], so that its tools see the provider.
  */

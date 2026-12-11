@@ -159,6 +159,20 @@ class CapabilitiesAutoConfigurationTest {
     }
 
     @Test
+    fun `an application's own Fornax, with the config it was opened with, is the one the provider uses`() {
+        val config = FornaxConfig.builder().server(URI.create("http://127.0.0.1:9")).build()
+        val own = Fornax.open(config)
+        runner.withBean(FornaxConfig::class.java, { config })
+            .withBean(Fornax::class.java, { own })
+            .run { context ->
+                assertThat(context).hasSingleBean(Fornax::class.java)
+                assertThat(context.getBean(Fornax::class.java)).isSameAs(own)
+                assertThat(context.getBean(FornaxCapabilities::class.java).server).isEqualTo(URI.create("http://127.0.0.1:9"))
+            }
+        own.close()
+    }
+
+    @Test
     fun `without the Fornax module on the classpath, there is no provider and no failure`() {
         runner.withClassLoader(FilteredClassLoader(FornaxCapabilities::class.java))
             .run { context ->
