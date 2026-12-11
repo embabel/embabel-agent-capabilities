@@ -139,7 +139,7 @@ class FridgeToTableAgent(
                     prompt(WALTER_PROMPT, mapOf("fridge" to fridge(ingredients), "recipe" to planned.recipe.spoken())),
                     SpokenScript::class.java,
                 )
-                val audio = speech.speak(SpeechRequest(words.script, model, voice = speaking.walterVoice))
+                val audio = speech.speak(SpeechRequest(words.script, model, voice = speaking.walterSpeaksIn))
                 RecipeAudio(store.save(audio).id, "Read aloud as Walter by $named, in words by ${chat.named}", intro = words.intro)
             }
         }

@@ -31,13 +31,17 @@ enum class Persona {
  * `fridge-to-table.speech.*`: who reads the recipe aloud, and in what voice.
  *
  * @property persona plain, or walter
- * @property walterVoice the speech model's voice for Walter, or null for its default; plain always uses the default
+ * @property walterVoice the speech model's voice for Walter, or null or blank for its default; plain always uses the
+ * default
  */
 @ConfigurationProperties(prefix = "fridge-to-table.speech")
 data class SpeechChoices(
     val persona: Persona = Persona.PLAIN,
     val walterVoice: String? = null,
-)
+) {
+    /** The voice to ask for as Walter: null, for the speech model's default, when [walterVoice] is unset or blank. */
+    val walterSpeaksIn: String? get() = walterVoice?.takeIf(String::isNotBlank)
+}
 
 /** What Walter says: a short line for the page, and the whole of what he reads aloud. */
 data class SpokenScript(
