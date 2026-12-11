@@ -403,6 +403,37 @@ describe('App', () => {
       expect(toggle(container).textContent).toBe('Try again')
     })
 
+    it('clears why it wouldn\'t play once "Try again" plays it', async () => {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(() => Promise.reject(new DOMException('The network dropped', 'NetworkError')))
+      await runs[0].send('meal', meal)
+      await waitFor(() => expect(toggle(container).textContent).toBe('Try again'))
+
+      await act(async () => toggle(container).click())
+
+      expect(toggle(container).textContent).toBe('Pause')
+      expect(shown(container).querySelector('.narration [role=alert]')).toBeNull()
+    })
+
+    it('isn\'t started again when a dropped connection sends the meal again', async () => {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      await runs[0].send('meal', meal)
+      await act(async () => toggle(container).click())
+      expect(toggle(container).textContent).toBe('Play')
+      const play = vi.mocked(HTMLMediaElement.prototype.play)
+      play.mockClear()
+
+      // The browser reconnects, and the app sends the run again from the start
+      await runs[0].send('meal', meal)
+
+      expect(play).not.toHaveBeenCalled()
+      expect(toggle(container).textContent).toBe('Play')
+    })
+
     it('doesn\'t start by itself once the person has muted it', async () => {
       const runs = api()
       const { container } = await renderApp(<App />)
@@ -419,6 +450,24 @@ describe('App', () => {
 
       expect(play).not.toHaveBeenCalled()
       expect(toggle(container).textContent).toBe('Play')
+      expect(shown(container).querySelector('.narration').textContent).toContain("Muted, so it didn't start by itself.")
+    })
+
+    it('doesn\'t start by itself with its volume at nothing either', async () => {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      await runs[0].send('meal', meal)
+      shown(container).querySelector('audio').volume = 0
+      await goBack(container)
+      await showing(container, START)
+      await planned(container)
+      const play = vi.mocked(HTMLMediaElement.prototype.play)
+      play.mockClear()
+
+      await runs[1].send('meal', { ...meal, audio: { ...meal.audio, id: 'voice-2' } })
+
+      expect(play).not.toHaveBeenCalled()
       expect(shown(container).querySelector('.narration').textContent).toContain("Muted, so it didn't start by itself.")
     })
 

@@ -60,8 +60,12 @@ export function useNarrator() {
     }, () => {})
   }
 
-  /** Plays the reading at the URL, unless the element is muted. */
+  /**
+   * Plays the reading at the URL, unless the element is muted. The same reading again (a dropped connection resends the
+   * run's meal) is left as it is: paused, playing or over.
+   */
   function start(url) {
+    if (reading.current === url) return
     reading.current = url
     setFailure(null)
     audio.src = url
@@ -94,7 +98,8 @@ export function useNarrator() {
       audio.pause()
       return
     }
-    // A tap: the browser allows it now. Played from the start once over, as play() does
+    // A tap: the browser allows it now. Played from the start once over, as play() does. A failure shown is retried
+    setFailure(null)
     Promise.resolve(audio.play()).catch(failed)
   }
 
