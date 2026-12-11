@@ -417,6 +417,48 @@ describe('App', () => {
       expect(shown(container).querySelector('.narration [role=alert]')).toBeNull()
     })
 
+    it('says nothing, and offers no button yet, when the start of the reading is cut short', async () => {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(() => Promise.reject(new DOMException('Interrupted', 'AbortError')))
+
+      await runs[0].send('meal', meal)
+
+      expect(shown(container).querySelector('.narration [role=alert]')).toBeNull()
+      expect(shown(container).querySelector('.narration').textContent).not.toContain('by itself')
+      expect(toggle(container).textContent).toBe('Play')
+    })
+
+    it('pauses the silence that primes it when no reading has come', async () => {
+      api()
+      const { container } = await renderApp(<App />)
+      const pause = vi.mocked(HTMLMediaElement.prototype.pause)
+      await act(async () => fireEvent.change(shown(container).querySelector('input[type=file]'), {
+        target: { files: [new File(['jpeg'], 'fridge.jpg', { type: 'image/jpeg' })] },
+      }))
+      pause.mockClear()
+
+      await press(container, 'Plan a meal')
+      await showing(container, RESULTS)
+
+      await waitFor(() => expect(pause).toHaveBeenCalled())
+    })
+
+    it('has no controls for a meal with no reading', async () => {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      const play = vi.mocked(HTMLMediaElement.prototype.play)
+      play.mockClear()
+
+      await runs[0].send('meal', { ...meal, audio: { id: null, note: 'No voice model', intro: null } })
+
+      expect(shown(container).querySelector('.narration')).toBeNull()
+      expect(shown(container).textContent).toContain('No voice model')
+      expect(play).not.toHaveBeenCalled()
+    })
+
     it('isn\'t started again when a dropped connection sends the meal again', async () => {
       const runs = api()
       const { container } = await renderApp(<App />)
