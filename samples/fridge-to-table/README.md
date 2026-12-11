@@ -140,3 +140,9 @@ FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fri
 - The voice note, [`request.wav`](src/test/resources/request.wav) ("Something quick and vegetarian for two, please.
   Nothing too spicy."), was spoken for this sample by Kokoro 82M (`kokoro`, voice `af_heart`) on Fornax4j.
 - The cooking notes were written for this sample.
+- The page's background picture, [`kitchen.webp`](web/src/kitchen.webp), was made for this sample with FLUX.2 [klein]
+  4B (`flux2-klein`) on Fornax4j.
+- The page follows Ionic's own React starter ([ionic-team/starters](https://github.com/ionic-team/starters),
+  `react-vite`, MIT licence) for its use of Ionic: Ionic's default palette and dark palette, a plain toolbar with a
+  large title on iOS, and Ionic's lists, cards and round buttons. The warm off-white page, rounded cards with soft
+  shadows and larger type were written for this sample.

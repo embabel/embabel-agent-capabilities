@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   IonApp, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonIcon,
-  IonItem, IonList, IonTextarea, IonTitle, IonToolbar,
+  IonCardSubtitle, IonItem, IonList, IonNote, IonTextarea, IonTitle, IonToolbar,
 } from '@ionic/react'
 import { closeCircle, server as serverIcon } from 'ionicons/icons'
 import { followRun, mediaUrl, startRun } from './lib/api.js'
@@ -58,7 +58,7 @@ export default function App() {
   return (
     <IonApp>
       <IonHeader>
-        <IonToolbar color="primary">
+        <IonToolbar>
           <IonTitle>Fridge to Table</IonTitle>
           {isNative() && !askServer && (
             <IonButtons slot="end">
@@ -69,7 +69,13 @@ export default function App() {
           )}
         </IonToolbar>
       </IonHeader>
-      <IonContent className="ion-padding">
+      <IonContent fullscreen>
+        {/* iOS shows the title large at the top of the page, then in the toolbar once scrolled, as Ionic's starters do */}
+        <IonHeader collapse="condense">
+          <IonToolbar>
+            <IonTitle size="large">Fridge to Table</IonTitle>
+          </IonToolbar>
+        </IonHeader>
         {askServer
           ? (
             <ServerScreen
@@ -104,11 +110,11 @@ export default function App() {
                   />
                 </IonItem>
               </IonList>
-              <div className="actions">
+              <div className="ion-padding-horizontal">
                 {voice
-                  ? <IonButton fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
+                  ? <IonButton shape="round" fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
                   : <RecordButton onRecorded={recorded} disabled={running} />}
-                <IonButton expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
+                <IonButton shape="round" expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
               </div>
 
               {steps && <StepList steps={steps} />}
@@ -125,21 +131,23 @@ function MealView({ meal }) {
   const { ingredients, recipe, tips, picture, audio, request } = meal
   return (
     <>
-      {request.text && <p className="asked">You asked: “{request.text}”</p>}
       <IonCard>
-        <IonCardHeader><IonCardTitle>In your fridge</IonCardTitle></IonCardHeader>
+        <IonCardHeader>
+          {request.text && <IonCardSubtitle>You asked: “{request.text}”</IonCardSubtitle>}
+          <IonCardTitle>In your fridge</IonCardTitle>
+        </IonCardHeader>
         <IonCardContent>
           <BoxOverlay src={mediaUrl(meal.photoId)} found={ingredients.found} />
-          <p className="credit">{ingredients.note}</p>
+          <p><IonNote>{ingredients.note}</IonNote></p>
         </IonCardContent>
       </IonCard>
       <RecipeCard planned={recipe} tips={tips} />
       <IonCard>
         <IonCardContent>
           {picture.id && <img className="dish" src={mediaUrl(picture.id)} alt={recipe.recipe.title} />}
-          <p className="credit">{picture.note}</p>
+          <p><IonNote>{picture.note}</IonNote></p>
           {audio.id && <audio controls src={mediaUrl(audio.id)} />}
-          <p className="credit">{audio.note}</p>
+          <p><IonNote>{audio.note}</IonNote></p>
         </IonCardContent>
       </IonCard>
     </>

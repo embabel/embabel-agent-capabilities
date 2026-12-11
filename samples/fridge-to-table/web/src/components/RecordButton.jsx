@@ -47,6 +47,7 @@ export default function RecordButton({ onRecorded, disabled }) {
   return (
     <>
       <IonButton
+        shape="round"
         expand="block"
         fill={recording ? 'solid' : 'outline'}
         color={recording ? 'danger' : 'primary'}

@@ -41,7 +41,7 @@ describe('App', () => {
     press(container, 'Use this server')
 
     await waitFor(() => expect(container.querySelector('.server-screen')).toBeNull())
-    expect(container.querySelector('button.photo-picker')).not.toBeNull()
+    expect(container.querySelector('ion-item.photo-picker')).not.toBeNull()
   })
 
   it('remembers the server, and lets it be changed from the toolbar', () => {
@@ -68,7 +68,7 @@ describe('App', () => {
     const { container } = render(<App />)
     expect(serverButton(container).disabled).toBe(false)
 
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
     await act(async () => press(container, 'Plan a meal'))
 
     expect(serverButton(container).disabled).toBe(true)
@@ -83,7 +83,7 @@ describe('App', () => {
       throw new TypeError('Failed to fetch')
     }))
     const { container } = render(<App />)
-    await act(async () => fireEvent.click(container.querySelector('button.photo-picker')))
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
     await act(async () => press(container, 'Plan a meal'))
     expect(container.querySelector('[role=alert]').textContent).toContain("kitchen.example.ts.net didn't answer")
 
@@ -100,5 +100,34 @@ describe('App', () => {
     await waitFor(() => expect(container.querySelector('.server-result')).not.toBeNull())
     press(container, 'Save anyway')
     expect(container.querySelector('[role=alert]')).toBeNull()
+  })
+
+  it('shows the meal with what was asked in the first card, and the notes as notes', async () => {
+    native.is = true
+    localStorage.setItem('fridge-to-table.server', 'https://kitchen.example.ts.net')
+    vi.stubGlobal('fetch', vi.fn(async (url) => (url.includes('_capacitor_file_')
+      ? new Response('jpeg')
+      : new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))))
+    const meal = {
+      photoId: 'photo-1',
+      request: { text: 'Something quick' },
+      ingredients: { found: [{ label: 'egg', box: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.4 } }], note: 'Found by the detector' },
+      recipe: { recipe: { title: 'Omelette', minutes: 10, ingredients: ['2 eggs'], steps: ['Whisk'] }, note: 'Written by the chat model' },
+      tips: { chosen: ['Use a hot pan'] },
+      picture: { id: 'dish-1', note: 'Drawn by the image model' },
+      audio: { id: 'voice-1', note: 'Read by the voice model' },
+    }
+    vi.stubGlobal('EventSource', class {
+      addEventListener(name, handler) { if (name === 'meal') setTimeout(() => handler({ data: JSON.stringify(meal) })) }
+      close() {}
+    })
+    const { container } = render(<App />)
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
+    await act(async () => press(container, 'Plan a meal'))
+
+    await waitFor(() => expect(container.querySelector('ion-card-subtitle').textContent).toBe('You asked: \u201cSomething quick\u201d'))
+    expect(container.querySelector('ion-card-subtitle').closest('ion-card-header').querySelector('ion-card-title').textContent).toBe('In your fridge')
+    expect([...container.querySelectorAll('ion-note')].map((each) => each.textContent))
+      .toEqual(['Found by the detector', 'Written by the chat model', 'Drawn by the image model', 'Read by the voice model'])
   })
 })
