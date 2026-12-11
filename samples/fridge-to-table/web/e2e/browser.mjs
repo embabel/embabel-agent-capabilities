@@ -1,5 +1,6 @@
 // Drives the page in a headless browser, at a phone's size: photos from a file (three taken, one removed), a typed
-// request, then the meal, with the marked photos swiped through by touch, and its picture.
+// request, then the results page: the meal, with the marked photos swiped through by touch, its picture and the
+// spoken recipe, which plays by itself; then back to a fresh start.
 // Run by MealControllerTest, which starts the app against a stub Fornax4j server:
 //   node e2e/browser.mjs <app url> <photo> <screenshot.png>
 // The browser is the Chrome or Chromium already installed (CHROME_PATH to choose one); nothing is downloaded.
@@ -7,6 +8,8 @@ import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 const [url, photo, screenshot] = process.argv.slice(2)
+/** The page that shows: Ionic's router outlet keeps the start in the page, hidden, under the results. */
+const SHOWN = 'ion-router-outlet > .ion-page:not(.ion-page-hidden)'
 const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((path) => path && existsSync(path))
 if (!chrome) {
@@ -27,6 +30,7 @@ try {
   await page.locator('ion-textarea textarea').fill('Something quick and vegetarian')
   await page.getByText('Plan a meal').click()
 
+  await page.waitForURL((at) => at.pathname === '/results')
   await page.locator('.marked .box').first().waitFor({ timeout: 30_000 })
   const expect = async (selector, text) => {
     const shown = await page.locator(selector).first().textContent()
@@ -42,12 +46,22 @@ try {
   await expectCount('.marked-row figure.marked', 2)
   await expectCount('.marked .box', 4)
   await page.locator('audio').waitFor()
+  // Played by itself, with no tap after Plan a meal: it plays, or has played to its end
+  await page.locator('ion-button.narration-toggle', { hasText: /^(Pause|Play again)$/ }).waitFor()
   await swipesToTheNextPhoto(page)
   console.log('The marked photos swipe by touch')
   if (screenshot) await page.screenshot({ path: screenshot, fullPage: true })
-  console.log('The page planned a meal')
+  console.log('The page planned a meal, and read it aloud')
   await clearOfSystemBars(page)
   console.log('The page keeps clear of the system bars')
+
+  await page.locator(`${SHOWN} ion-back-button`).click()
+  await page.waitForURL((at) => at.pathname === '/')
+  await page.locator(`${SHOWN} ion-item.photo-picker`, { hasText: 'Photograph your fridge' }).waitFor()
+  await expectCount(`${SHOWN} .thumbnails img`, 0)
+  if (await page.locator(`${SHOWN} ion-textarea textarea`).inputValue() !== '') throw new Error('The request is still there')
+  if (await page.evaluate(() => [...document.querySelectorAll('audio')].some((audio) => !audio.paused))) throw new Error('The recipe still plays')
+  console.log('Back at a fresh start')
 } catch (e) {
   console.error(`What the page shows:\n${await page.locator('body').innerText()}`)
   throw e
@@ -93,11 +107,12 @@ async function swipesToTheNextPhoto(page) {
  */
 async function clearOfSystemBars(page) {
   const insets = { top: 40, bottom: 32, left: 24, right: 16 }
-  const where = () => page.evaluate(async () => {
-    const box = (selector) => document.querySelector(selector).getBoundingClientRect()
-    const content = document.querySelector('ion-content')
+  const where = () => page.evaluate(async (shown) => {
+    const results = document.querySelector(shown)
+    const box = (selector) => results.querySelector(selector).getBoundingClientRect()
+    const content = results.querySelector('ion-content')
     await content.scrollToBottom(0)
-    const cards = document.querySelectorAll('ion-card')
+    const cards = results.querySelectorAll('ion-card')
     return {
       title: box('ion-header ion-title').top,
       card: box('ion-card').left,
@@ -107,7 +122,7 @@ async function clearOfSystemBars(page) {
       step: box('[data-step="findIngredients"] ion-label').left,
       end: innerHeight - cards[cards.length - 1].getBoundingClientRect().bottom,
     }
-  })
+  }, SHOWN)
   const before = await where()
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets })

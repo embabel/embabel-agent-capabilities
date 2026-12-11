@@ -320,6 +320,20 @@ class MealControllerTest {
         assertEquals(0, browser.exitValue(), output)
     }
 
+    /** The results page's address serves the page, so a reload there finds it. Runs once the page is built. */
+    @Test
+    fun `the results page's address serves the page`() {
+        val page = javaClass.getResource("/static/index.html")
+        assumeTrue(page != null, "the page isn't built")
+        val response = HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/results")).build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+
+        assertEquals(200, response.statusCode())
+        assertEquals(page!!.readText(), response.body())
+    }
+
     /** The Android app's page, served from Capacitor's origin, may call the API; no other origin is admitted. */
     @Nested
     inner class Origins {

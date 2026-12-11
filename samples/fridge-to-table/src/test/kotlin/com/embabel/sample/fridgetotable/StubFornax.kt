@@ -19,6 +19,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.URI
@@ -26,6 +27,10 @@ import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
+import javax.sound.sampled.AudioFileFormat
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
 
 /**
  * A stand-in for a Fornax4j server, answering each route the agent uses as fornax-server does, with no models.
@@ -138,8 +143,11 @@ class StubFornax(
         /** A small PNG, to stand for a picture of the dish. */
         val PICTURE: ByteArray = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
 
-        /** The first bytes of a WAV, to stand for speech. */
-        val WAV: ByteArray = "RIFF$\u0000\u0000\u0000WAVEfmt ".toByteArray()
+        /** Half a second of silence, as a WAV: speech a browser can play (the page's test plays it). */
+        val WAV: ByteArray = ByteArrayOutputStream().also {
+            val format = AudioFormat(8000f, 16, 1, true, false)
+            AudioSystem.write(AudioInputStream(ByteArrayInputStream(ByteArray(8000)), format, 4000), AudioFileFormat.Type.WAVE, it)
+        }.toByteArray()
 
         private val JSON = jacksonObjectMapper()
 
