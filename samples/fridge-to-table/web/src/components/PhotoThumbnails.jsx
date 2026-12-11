@@ -4,25 +4,25 @@ import { closeCircle } from 'ionicons/icons'
 
 /**
  * The photos taken so far, each a thumbnail with a button that removes it. photos are { id, file }; onRemove is
- * called with the id. While a run is going the photos can't be removed (disabled).
+ * called with the id.
  */
-export default function PhotoThumbnails({ photos, onRemove, disabled }) {
+export default function PhotoThumbnails({ photos, onRemove }) {
   if (photos.length === 0) return null
   return (
     <ul className="thumbnails" aria-label="The photos to plan from">
       {photos.map(({ id, file }, i) => (
-        <Thumbnail key={id} file={file} name={`Photo ${i + 1} of ${photos.length}`} disabled={disabled} onRemove={() => onRemove(id)} />
+        <Thumbnail key={id} file={file} name={`Photo ${i + 1} of ${photos.length}`} onRemove={() => onRemove(id)} />
       ))}
     </ul>
   )
 }
 
-function Thumbnail({ file, name, disabled, onRemove }) {
+function Thumbnail({ file, name, onRemove }) {
   const url = usePreview(file)
   return (
     <li>
       {url && <img src={url} alt={name} />}
-      <IonButton className="remove" shape="round" size="small" color="medium" aria-label={`Remove ${name.toLowerCase()}`} disabled={disabled} onClick={onRemove}>
+      <IonButton className="remove" shape="round" size="small" color="medium" aria-label={`Remove ${name.toLowerCase()}`} onClick={onRemove}>
         <IonIcon slot="icon-only" icon={closeCircle} />
       </IonButton>
     </li>

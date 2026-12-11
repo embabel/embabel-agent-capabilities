@@ -4,7 +4,7 @@ Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and s
 Table finds the ingredients, plans a recipe, reads it aloud and draws the dish. One
 [Embabel](https://github.com/embabel/embabel-agent) agent does it, using every capability in this library.
 
-![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.jpg)
+![Fridge to Table on a phone: the results page, with the steps, each naming its model, then the marked photos, the recipe, the dish and its reading](screenshot.jpg)
 
 ## What it does
 
@@ -36,6 +36,16 @@ differ only in case, spacing or a plural with `s` or `es` (`egg` and `Eggs`, `to
 ingredient, named as first found, while `pepper` and `green pepper` stay two. The step says how many photos and
 ingredients there were: "5 ingredients found in 3 photos by qwen3-vl-4b, on the agent's own GPU". With the meal, the
 marked photos are in a row to swipe through.
+
+**Plan a meal** opens the results page, which shows the steps as they go, then the meal: the cook's first line, the
+marked photos, the recipe, the picture and the spoken recipe. Its back button (or the phone's) goes back to a fresh
+start, for the next photos. A run still going is left behind: the page stops following it. A run that stopped before
+its meal (a photo refused, say) keeps its photos and request at the start, to be fixed and planned again.
+
+The spoken recipe plays by itself as soon as it is ready, with a button to pause it and play it again. A browser lets
+a page play sound only after a tap, so the page readies its player on the **Plan a meal** tap. If the browser still
+won't let it start, the page says so and shows **Tap to hear the recipe**. Once muted with the player's own controls,
+it no longer starts by itself. A phone's silent mode or media volume is the phone's: a page can't see it.
 
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
@@ -167,8 +177,9 @@ the build steps.
 
 ```sh
 mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
-cd samples/fridge-to-table/web && npm test          # the step list, the photos, the boxes, following a run, the WAV encoding
-                                                    # and the Android app's paths: server address and its test, camera
+cd samples/fridge-to-table/web && npm test          # the step list, the photos, the boxes, following a run, the
+                                                    # results page and going back, the reading that plays by itself,
+                                                    # the WAV encoding and the Android app's paths: server address and its test, camera
 ```
 
 Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium

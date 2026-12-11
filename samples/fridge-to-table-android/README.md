@@ -110,8 +110,15 @@ The sample has no login. Expose it only to your own devices.
 
 - `settings.gradle` makes Capacitor's libraries build with the project's Android Gradle Plugin, 9.5.1.
 - `AndroidManifest.xml` asks for the camera and the microphone, and uses `res/xml/network_security_config.xml`.
+- `MainActivity` turns on edge to edge (below), and:
+  - lets the page play sound without a tap, so the spoken recipe starts by itself when it is ready. Capacitor's bridge
+    already sets the WebView so (`setMediaPlaybackRequiresUserGesture(false)`), but as its own default rather than a
+    setting in `capacitor.config.json`, which has none for it; the activity says it again, as the page relies on it.
+  - takes the phone's back button back a page in the WebView, from the results to the start, as the toolbar's back
+    button does, and leaves the app from the start. Ionic follows the back button only through Capacitor's App plugin,
+    which the app doesn't otherwise need; without either, Android would leave the app from the results too.
 - The Google services plugin and Capacitor's example tests are left out.
 
-The page's tests (`npm test` in `samples/fridge-to-table/web`) cover the app's paths, with Capacitor stood in for, and
-the edge-to-edge settings; the page's browser test checks it keeps clear of the bars, given insets. The
+The page's tests (`npm test` in `samples/fridge-to-table/web`) cover the app's paths, with Capacitor stood in for,
+the edge-to-edge settings and `MainActivity`'s; the page's browser test checks it keeps clear of the bars, given insets. The
 sample's `mvn verify` checks which origins may call the API. Gradle is not part of the Maven build.
