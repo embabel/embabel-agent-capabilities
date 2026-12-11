@@ -21,9 +21,10 @@ action per step. Embabel plans their order from what each one takes and makes.
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
-names the model that did it, as in "Ingredients found by qwen3-vl-4b, on this computer". If a model is missing or can't
-run, only its own step says so and the rest carry on. Without an image model, for example, the recipe still comes, just
-with no picture.
+names the model that did it, and where it ran: "Ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
+the agent runs on, not the phone), or for a hosted chat model, "hosted by" the provider Embabel is configured with. If
+a model is missing or can't run, only its own step says so and the rest carry on. Without an image model, for
+example, the recipe still comes, just with no picture.
 
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
@@ -122,7 +123,7 @@ Without Tailscale, put an HTTPS proxy in front of the sample, such as [Caddy](ht
 `caddy reverse-proxy --from <computer's name or address> --to localhost:8080`. Then install Caddy's local certificate
 authority on the phone so that it trusts the page.
 
-The sample listens only on this computer (`127.0.0.1`) and has no login. Expose it only to your own devices.
+The sample listens only on the computer it runs on (`127.0.0.1`) and has no login. Expose it only to your own devices.
 
 ## On a phone: the Android app
 

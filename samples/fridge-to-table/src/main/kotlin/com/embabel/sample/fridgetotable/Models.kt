@@ -73,19 +73,23 @@ data class DishSettings(val size: Int = 768, val steps: Int? = 12) {
 }
 
 /**
- * The model each step uses, and how to name it: "qwen3-vl-4b, on this computer".
+ * The model each step uses, and how to name it: "qwen3-vl-4b, $ON_THE_AGENTS_GPU".
  *
  * @param fornaxUrl the Fornax4j server's address, to say where its models run
+ * @param hostOf the provider that hosts a chat model not on the Fornax4j server, as Embabel's configuration names it,
+ * or null when unknown
  */
 class Models(
     private val choices: ModelChoices,
     private val registry: CapabilityRegistry,
     fornaxUrl: URI?,
+    private val hostOf: (String) -> String? = { null },
 ) {
 
+    /** Where the server's models run. A server on the agent's own machine is the agent's GPU, not the phone's. */
     private val where: String = when {
         fornaxUrl?.host == null -> "on the Fornax4j server"
-        isThisComputer(fornaxUrl.host) -> "on this computer"
+        isAgentsOwn(fornaxUrl.host) -> ON_THE_AGENTS_GPU
         else -> "on ${fornaxUrl.host}"
     }
 
@@ -109,10 +113,16 @@ class Models(
     /** Each step's model, named, by action name. */
     fun bySteps(): Map<String, String> = Step.entries.associate { it.action to forStep(it).named }
 
-    /** The model's id and where it runs, if it's on the Fornax4j server; a hosted chat model's id alone. */
-    fun named(model: String): String = if (registry.models().any { it.id == model }) "$model, $where" else model
+    /**
+     * The model's id and where it runs: on the Fornax4j server, or for a hosted chat model, by whom ("hosted by" the
+     * configured provider); its id alone when neither is known.
+     */
+    fun named(model: String): String = when {
+        registry.models().any { it.id == model } -> "$model, $where"
+        else -> hostOf(model)?.takeIf(String::isNotBlank)?.let { "$model, hosted by $it" } ?: model
+    }
 
-    private fun isThisComputer(host: String) =
+    private fun isAgentsOwn(host: String) =
         runCatching { InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
 
     /**
@@ -121,4 +131,9 @@ class Models(
      * @property whyNot why there is no model, when there isn't
      */
     data class Choice(val model: String?, val named: String, val whyNot: String?)
+
+    companion object {
+        /** Where a model on a Fornax4j server on the agent's own machine runs: not on the phone that shows it. */
+        const val ON_THE_AGENTS_GPU = "on the agent's own GPU"
+    }
 }

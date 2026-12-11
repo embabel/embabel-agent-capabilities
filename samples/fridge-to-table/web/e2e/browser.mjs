@@ -27,7 +27,7 @@ try {
     const shown = await page.locator(selector).first().textContent()
     if (!shown.includes(text)) throw new Error(`${selector} shows "${shown}", not "${text}"`)
   }
-  await expect('[data-step="findIngredients"]', 'Ingredients found by qwen3-vl-4b, on this computer')
+  await expect('[data-step="findIngredients"]', 'Ingredients found by qwen3-vl-4b, on the agent\'s own GPU')
   await expect('[data-step="transcribeRequest"]', 'Typed, so there was nothing to write down')
   await expect('[data-step="drawDish"]', 'Dish drawn by flux2-klein')
   await page.getByText('Spinach and cheddar omelette').waitFor()

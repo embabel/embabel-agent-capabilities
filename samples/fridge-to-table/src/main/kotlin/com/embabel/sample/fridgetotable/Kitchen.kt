@@ -31,7 +31,7 @@ class FridgePhoto(@get:JsonIgnore val picture: Media, val id: String)
 class VoiceNote(@get:JsonIgnore val audio: Media)
 
 /**
- * What a step did, as the page shows it: "Ingredients found by qwen3-vl-4b, on this computer".
+ * What a step did, as the page shows it: "Ingredients found by qwen3-vl-4b, on the agent's own GPU".
  *
  * @property ran false when the step's model was missing or couldn't run, and [note] says why
  */

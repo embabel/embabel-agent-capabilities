@@ -67,8 +67,8 @@ class MealControllerTest {
         assertEquals("skipped", finalSteps.getValue("transcribeRequest")["state"].asString())
         for (step in listOf("findIngredients", "pickTips", "planRecipe", "drawDish", "readAloud"))
             assertEquals("done", finalSteps.getValue(step)["state"].asString(), "$step: ${finalSteps[step]}")
-        assertEquals("Ingredients found by qwen3-vl-4b, on this computer", finalSteps.getValue("findIngredients")["note"].asString())
-        assertEquals("Recipe written by stub-chat", finalSteps.getValue("planRecipe")["note"].asString())
+        assertEquals("Ingredients found by qwen3-vl-4b, on the agent's own GPU", finalSteps.getValue("findIngredients")["note"].asString())
+        assertEquals("Recipe written by stub-chat, ${Models.ON_THE_AGENTS_GPU}", finalSteps.getValue("planRecipe")["note"].asString())
 
         val meal = events.last().also { assertEquals("meal", it.name) }.json
         assertEquals("Something quick", meal["request"]["text"].asString())
@@ -164,7 +164,7 @@ class MealControllerTest {
             listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "flux2-klein", "kokoro"),
             waiting.map { it.json["model"].asString().substringBefore(',') },
         )
-        assertTrue(waiting.first().json["model"].asString().endsWith(", on this computer"))
+        assertTrue(waiting.first().json["model"].asString().endsWith(", on the agent's own GPU"))
     }
 
     /**
@@ -263,7 +263,8 @@ class MealControllerTest {
     }
 
     companion object {
-        private val fornax = StubFornax()
+        /** The chat model is on the server too, as with the `local` profile. */
+        private val fornax = StubFornax(models = StubFornax.DEFAULT_MODELS + ("stub-chat" to "chat"))
 
         @JvmStatic
         @DynamicPropertySource

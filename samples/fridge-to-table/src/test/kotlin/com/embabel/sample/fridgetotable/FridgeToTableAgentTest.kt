@@ -66,7 +66,7 @@ class FridgeToTableAgentTest {
     private val eggsAndSpinach = Ingredients(
         listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4)), DetectedObject("spinach", Box(0.5, 0.2, 0.7, 0.6)), DetectedObject("eggs", Box(0.3, 0.2, 0.4, 0.4))),
         null,
-        "Ingredients found by qwen3-vl-4b, on this computer",
+        "Ingredients found by qwen3-vl-4b, on the agent's own GPU",
     )
 
     private val omelette = PlannedRecipe(
@@ -79,7 +79,7 @@ class FridgeToTableAgentTest {
         val request = agent().transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
 
         assertEquals(StubFornax.HEARD, request.text)
-        assertEquals("Written down by whisper-base.en, on this computer", request.note)
+        assertEquals("Written down by whisper-base.en, on the agent's own GPU", request.note)
         assertTrue(request.ran)
         assertTrue("name=\"model\"\r\n\r\nwhisper-base.en" in fornax.bodies.getValue("/v1/audio/transcriptions"))
     }
@@ -90,7 +90,7 @@ class FridgeToTableAgentTest {
 
         assertEquals(listOf("eggs", "spinach"), ingredients.names)
         assertEquals(Box(0.1, 0.2, 0.3, 0.4), ingredients.found.first().box)
-        assertEquals("Ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        assertEquals("Ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val marked = assertNotNull(store.load(assertNotNull(ingredients.markedPhotoId)))
         assertEquals(Media.PNG, marked.mimeType)
     }
@@ -102,7 +102,7 @@ class FridgeToTableAgentTest {
         val tips = agent().pickTips(Request("Something quick", "Typed"), eggsAndSpinach)
 
         assertEquals(listOf(notes[2], notes[0], notes[4]), tips.chosen)
-        assertEquals("Tips picked by qwen3-reranker-0.6b, on this computer", tips.note)
+        assertEquals("Tips picked by qwen3-reranker-0.6b, on the agent's own GPU", tips.note)
         val sent = fornax.bodies.getValue("/v1/rerank")
         assertTrue("\"query\":\"Something quick. eggs, spinach\"" in sent, sent)
         assertTrue("\"top_n\":3" in sent, sent)
@@ -146,7 +146,7 @@ class FridgeToTableAgentTest {
     fun `the dish is drawn and saved`() {
         val picture = agent().drawDish(omelette)
 
-        assertEquals("Dish drawn by flux2-klein, on this computer", picture.note)
+        assertEquals("Dish drawn by flux2-klein, on the agent's own GPU", picture.note)
         assertEquals(Media.png(StubFornax.PICTURE), store.load(assertNotNull(picture.id)))
         assertTrue("Spinach omelette, made with 3 eggs, spinach" in fornax.bodies.getValue("/v1/images/generations"))
     }
@@ -157,7 +157,7 @@ class FridgeToTableAgentTest {
 
         val audio = agent().readAloud(omelette, eggsAndSpinach, context)
 
-        assertEquals("Read aloud by kokoro, on this computer", audio.note)
+        assertEquals("Read aloud by kokoro, on the agent's own GPU", audio.note)
         assertNull(audio.intro)
         assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
         val sent = fornax.bodies.getValue("/v1/audio/speech")
@@ -212,7 +212,7 @@ class FridgeToTableAgentTest {
         val audio = agent(speaking = walter).readAloud(omelette, eggsAndSpinach, context)
 
         assertEquals(walterSays.intro, audio.intro)
-        assertEquals("Read aloud as Walter by kokoro, on this computer, in words by a-hosted-model", audio.note)
+        assertEquals("Read aloud as Walter by kokoro, on the agent's own GPU, in words by a-hosted-model", audio.note)
         assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
         val sent = fornax.bodies.getValue("/v1/audio/speech")
         assertTrue("Beat three eggs, real easy." in sent, sent)
@@ -311,7 +311,7 @@ class FridgeToTableAgentTest {
 
         assertTrue(ingredients.ran)
         assertNull(ingredients.markedPhotoId)
-        assertEquals("No ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val context = FakeOperationContext()
         context.expectResponse(omelette.recipe)
         agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)

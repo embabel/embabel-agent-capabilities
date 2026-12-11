@@ -16,6 +16,7 @@
 package com.embabel.sample.fridgetotable
 
 import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.common.ai.model.ModelProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -32,7 +33,10 @@ class FridgeToTableApplication {
         choices: ModelChoices,
         registry: CapabilityRegistry,
         @Value("\${embabel.capabilities.fornax.url:}") fornaxUrl: String,
-    ) = Models(choices, registry, fornaxUrl.takeIf(String::isNotBlank)?.let(URI::create))
+        llms: ModelProvider,
+    ) = Models(choices, registry, fornaxUrl.takeIf(String::isNotBlank)?.let(URI::create)) { model ->
+        llms.listModels().firstOrNull { it.name == model }?.provider
+    }
 
     @Bean
     fun cookingNotes() = CookingNotes.bundled()

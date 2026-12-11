@@ -86,7 +86,7 @@ class RunsTest {
     fun `a step whose model couldn't run is unavailable, with why`() {
         val run = Run()
         val page = Page().also(run::subscribe)
-        val listener = StepListener(run, mapOf("drawDish" to "flux2-klein, on this computer"))
+        val listener = StepListener(run, mapOf("drawDish" to "flux2-klein, on the agent's own GPU"))
 
         listener.onProcessEvent(finished("drawDish", DishPicture(null, "No picture: flux2-klein can't run now (model_not_loaded)", ran = false)))
         listener.onProcessEvent(finished("serve", DishPicture("dish.png", "Dish drawn")))   // not a step: nothing sent

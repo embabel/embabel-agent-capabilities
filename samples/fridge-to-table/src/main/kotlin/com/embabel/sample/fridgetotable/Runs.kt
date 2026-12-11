@@ -29,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * @property step the agent's action, such as `findIngredients`
  * @property state `waiting`, `running`, `done`, `unavailable` (its model was missing or couldn't run) or `skipped`
- * @property model the model it uses, and where: "qwen3-vl-4b, on this computer"
+ * @property model the model it uses, and where: "qwen3-vl-4b, on the agent's own GPU"
  * @property note what it did, once done
  */
 data class StepEvent(val step: String, val state: String, val model: String, val note: String? = null)
