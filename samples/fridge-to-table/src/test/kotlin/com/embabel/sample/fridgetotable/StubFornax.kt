@@ -180,12 +180,15 @@ class StubFornax(
     }
 
     companion object {
+        /** The sample's reranker, named by its Hugging Face file as application.yml names it. */
+        const val RERANKER = "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf"
+
         val DEFAULT_MODELS = mapOf(
             "qwen3-vl-4b" to "chat, vision",
             "whisper-base.en" to "transcription",
             "kokoro" to "speech",
             "z-image-turbo" to "image",
-            "qwen3-reranker-0.6b" to "rerank",
+            RERANKER to "rerank",
         )
 
         /** The reranker's scores, by document: the third, the first and the fifth are the best three. */

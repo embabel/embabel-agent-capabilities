@@ -24,7 +24,7 @@ action per step. Embabel plans their order from what each one takes and makes.
 |---|---|---|
 | `transcribeRequest`: write down the voice note (skipped when the request is typed, or nothing is asked) | `Transcription` | `whisper-base.en` |
 | `findIngredients`: find the foods and drinks in each photo, with a box round each, and what isn't food | `ObjectDetection` | `qwen3-vl-4b` |
-| `pickTips`: pick the three cooking notes that fit best | `Reranking` | the readiest reranker (Qwen3-Reranker 0.6B) |
+| `pickTips`: pick the three cooking notes that fit best | `Reranking` | Qwen3-Reranker 0.6B |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 | `drawDish`: draw the finished dish | `ImageGeneration` | `z-image-turbo` |
@@ -86,9 +86,7 @@ Every model except the chat model runs on [Fornax4j](https://fornax4j.org), in o
 - **In-process, the default.** The models run inside the sample's JVM, on this machine's GPU (Vulkan on Linux, Metal
   on Apple silicon). Nothing else to install or start: the starter brings Fornax4j's engines and this machine's
   natives. A model not on disk yet is downloaded into the Hugging Face cache on its first use, about 25 GB in all, most
-  of it `z-image-turbo` (about 21 GB); the log names each one and its size before it downloads. The reranker isn't
-  named, so the tips step uses one already on disk and is skipped without one; to download one, start with
-  `--fridge-to-table.models.reranker=ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf`.
+  of it `z-image-turbo` (about 21 GB); the log names each one and its size before it downloads.
 - **On a Fornax4j Server.** Set `--embabel.capabilities.fornax.url` (or `FORNAX_URL`), and `FORNAX_API_KEY` if the
   server has a key, and the models run there:
 

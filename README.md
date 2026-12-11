@@ -215,8 +215,10 @@ you.
 
 ## Models
 
-The registry reads which models offer what from Fornax4j, so nothing is hard-coded: in-process, the models on disk;
-on a server, the models it serves. Capability names match Fornax4j's: `image`, `image_edit`, `speech`,
+The registry reads which models offer what from Fornax4j, so nothing is hard-coded: in-process, the models of
+Fornax4j's catalog on disk; on a server, the models it serves. In-process, a model named by its Hugging Face file
+(`ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf`, say) isn't listed, even on disk: name it in
+the request. Capability names match Fornax4j's: `image`, `image_edit`, `speech`,
 `transcription`, `rerank`, `chat`, `vision`, `language`, `word_times`, and the rest. The registry keeps names it has
 no constant for.
 
@@ -263,8 +265,8 @@ fornax server -m flux2-klein -m kokoro -m whisper-base.en -m qwen3-vl-4b   # plu
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify
 ```
 
-In-process, in the test's own JVM. They load `flux2-klein`, `kokoro` and `whisper-base.en` onto this machine's GPU,
-downloading them first if they aren't on disk, and use `qwen3-vl-4b` and a reranker if they are on disk. Run them
+In-process, in the test's own JVM. They load `flux2-klein`, `kokoro`, `whisper-base.en` and the 0.6B Qwen3 reranker
+onto this machine's GPU, downloading them first if they aren't on disk, and use `qwen3-vl-4b` if it is on disk. Run them
 alone on the GPU, not beside a server holding the same models:
 
 ```sh

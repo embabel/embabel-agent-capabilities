@@ -34,6 +34,8 @@ fridge-to-table:
     transcription: whisper-base.en
     image: z-image-turbo
     speech: kokoro
+    # Fornax4j's catalog has no reranker, so it is named by its Hugging Face file; in-process it isn't listed until named.
+    reranker: ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
 
   # The dish's picture: its size, and the image model's sampling steps (the main cost) and guidance scale.
   # z-image-turbo is made for 8 steps at a scale of 1. For flux2-klein instead: image: flux2-klein above, and size 768,

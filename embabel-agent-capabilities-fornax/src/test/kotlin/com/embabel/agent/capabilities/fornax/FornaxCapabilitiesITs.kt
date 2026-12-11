@@ -86,13 +86,14 @@ abstract class FornaxCapabilitiesContract(config: FornaxConfig) {
     @Test
     fun `ranks the document that answers first`() {
         val rerankers = registry.models(Capability.RERANK)
-        val reranker = rerankers.firstOrNull { "0.6b" in it.id.lowercase() } ?: rerankers.firstOrNull()
+        val reranker = model(Capability.RERANK)
+            ?: (rerankers.firstOrNull { "0.6b" in it.id.lowercase() } ?: rerankers.firstOrNull())?.id
         assumeTrue(reranker != null, "no reranker")
 
         val ranked = fornax.rerank(RerankRequest(
             "How hot does a brick kiln get?",
             listOf("Cats sleep for most of the day.", "A brick kiln fires clay at around 1000 degrees Celsius.", "Rain fell in Brisbane."),
-            model = reranker!!.id,
+            model = reranker,
             topN = 2,
         ))
 
@@ -131,8 +132,8 @@ class FornaxServerIT : FornaxCapabilitiesContract(
 
 /**
  * In-process, on this machine's GPU, when `FORNAX_IN_PROCESS=true`: with the models the tests name, which are
- * downloaded first if they aren't on disk (flux2-klein, kokoro, whisper-base.en; qwen3-vl-4b and a reranker are used
- * only if they are on disk). Loads them into the test's JVM, so run it alone on the GPU:
+ * downloaded first if they aren't on disk (flux2-klein, kokoro, whisper-base.en and the 0.6B Qwen3 reranker, named by
+ * its Hugging Face file since Fornax4j's catalog has none; qwen3-vl-4b is used only if it is on disk). Loads them into the test's JVM, so run it alone on the GPU:
  *
  * ```
  * FORNAX_IN_PROCESS=true mvn -Pintegration-tests verify
@@ -145,6 +146,7 @@ class FornaxInProcessIT : FornaxCapabilitiesContract(FornaxConfig.local()) {
         Capability.IMAGE -> "flux2-klein"
         Capability.SPEECH -> "kokoro"
         Capability.TRANSCRIPTION -> "whisper-base.en"
+        Capability.RERANK -> "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf"
         else -> null
     }
 }

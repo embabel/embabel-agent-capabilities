@@ -328,7 +328,7 @@ class MealControllerTest {
         val waiting = client.events(run).filter { it.name == "step" && it.json["state"].asString() == "waiting" }
 
         assertEquals(
-            listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "z-image-turbo", "kokoro"),
+            listOf("whisper-base.en", "qwen3-vl-4b", StubFornax.RERANKER, "stub-chat", "z-image-turbo", "kokoro"),
             waiting.map { it.json["model"].asString().substringBefore(',') },
         )
         assertTrue(waiting.first().json["model"].asString().endsWith(", on the agent's own GPU"))
