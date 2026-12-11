@@ -17,6 +17,9 @@ package com.embabel.sample.fridgetotable
 
 import com.embabel.agent.capabilities.CapabilityRegistry
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import com.embabel.common.ai.model.LlmMetadata
+import com.embabel.common.ai.model.ModelProvider
+import org.mockito.Mockito
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -77,6 +80,18 @@ class ModelsTest {
         assertEquals("a-hosted-model, hosted by a-provider", hosted.forStep(Step.PLAN).named)
         assertEquals("another-model", hosted.named("another-model"))
         assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", hosted.named("kokoro"))
+    }
+
+    @Test
+    fun `the application's own wiring finds a configured model's provider by the id it is chosen by`() {
+        val llms = Mockito.mock(ModelProvider::class.java)
+        Mockito.`when`(llms.listModels()).thenReturn(listOf(LlmMetadata.create("another-model", "other-provider"), LlmMetadata.create("a-hosted-model", "a-provider")))
+        val registry = CapabilityRegistry(listOf(FornaxCapabilities(fornax.url)))
+
+        val wired = FridgeToTableApplication().models(choices, registry, fornax.url.toString(), llms)
+
+        assertEquals("a-hosted-model, hosted by a-provider", wired.forStep(Step.PLAN).named)
+        assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", wired.named("kokoro"))
     }
 
     @Test

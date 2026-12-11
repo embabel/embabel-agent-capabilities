@@ -22,9 +22,9 @@ action per step. Embabel plans their order from what each one takes and makes.
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
 names the model that did it, and where it ran: "Ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
-the agent runs on, not the phone), or for a hosted chat model, "hosted by" the provider Embabel is configured with. If
-a model is missing or can't run, only its own step says so and the rest carry on. Without an image model, for
-example, the recipe still comes, just with no picture.
+the agent runs on, not the phone; a Fornax4j server at any other address reads "on" that host's name), or for a hosted
+chat model, "hosted by" the provider Embabel is configured with. If a model is missing or can't run, only its own
+step says so and the rest carry on. Without an image model, for example, the recipe still comes, just with no picture.
 
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
