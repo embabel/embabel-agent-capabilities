@@ -35,7 +35,7 @@
     <properties>
         <embabel-agent.version>1.5.4</embabel-agent.version>
         <!-- Fornax4j: fornax-api for the provider, and the starter's engines and natives, all at this one version -->
-        <fornax4j.version>0.3.13</fornax4j.version>
+        <fornax4j.version>0.3.14</fornax4j.version>
         <!-- Empty unless a profile's coverage agent sets it: the integration tests add to it -->
         <argLine/>
     </properties>

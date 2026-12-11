@@ -99,7 +99,7 @@ silicon. Only that one jar comes. Maven picks it by profile; Gradle doesn't read
 the platform's jar yourself:
 
 ```kotlin
-runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.13")   // or fornax-natives-macos-aarch64-metal
+runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.14")   // or fornax-natives-macos-aarch64-metal
 ```
 
 The JVM lets Fornax4j load its native libraries only when told to. Start the application with
