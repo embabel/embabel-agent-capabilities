@@ -130,4 +130,32 @@ describe('App', () => {
     expect([...container.querySelectorAll('ion-note')].map((each) => each.textContent))
       .toEqual(['Found by the detector', 'Written by the chat model', 'Drawn by the image model', 'Read by the voice model'])
   })
+
+  it('says nothing of what was asked in the result when nothing was', async () => {
+    native.is = true
+    localStorage.setItem('fridge-to-table.server', 'https://kitchen.example.ts.net')
+    vi.stubGlobal('fetch', vi.fn(async (url) => (url.includes('_capacitor_file_')
+      ? new Response('jpeg')
+      : new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))))
+    const meal = {
+      photoId: 'photo-1',
+      request: { text: '', note: 'None' },
+      ingredients: { found: [], note: 'Found by the detector' },
+      recipe: { recipe: { title: 'Omelette', minutes: 10, ingredients: ['2 eggs'], steps: ['Whisk'] }, note: 'Written by the chat model' },
+      tips: { chosen: [] },
+      picture: { id: null, note: 'Not drawn' },
+      audio: { id: null, note: 'Not read' },
+    }
+    vi.stubGlobal('EventSource', class {
+      addEventListener(name, handler) { if (name === 'meal') setTimeout(() => handler({ data: JSON.stringify(meal) })) }
+      close() {}
+    })
+    const { container } = render(<App />)
+    await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
+    await act(async () => press(container, 'Plan a meal'))
+
+    await waitFor(() => expect(container.querySelector('ion-card-title')?.textContent).toBe('In your fridge'))
+    expect(container.querySelector('ion-card').querySelector('ion-card-subtitle')).toBeNull()
+    expect(container.textContent).not.toContain('You asked')
+  })
 })

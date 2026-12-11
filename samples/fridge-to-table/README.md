@@ -25,6 +25,10 @@ names the model that did it, as in "Ingredients found by qwen3-vl-4b, on this co
 run, only its own step says so and the rest carry on. Without an image model, for example, the recipe still comes, just
 with no picture.
 
+To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
+stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
+in the fridge alone.
+
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
 ## Start the models
@@ -75,6 +79,10 @@ SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-
 Each step's model is set in [`application.yml`](src/main/resources/application.yml) under `fridge-to-table.models`. A
 step with no model set uses the readiest model on the server that can do it (the `CapabilityRegistry` picks it). The
 reranker is picked this way.
+
+The dish's picture is drawn at `fridge-to-table.dish.size` (768, for 768×768) with `fridge-to-table.dish.steps`
+sampling steps (12, as Fornax4j Studio uses for `flux2-klein`). The steps are most of what the picture costs: fewer
+are faster and rougher. Leave `steps` empty for the model's own default, which is slower.
 
 ## The API
 
@@ -143,6 +151,6 @@ FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fri
 - The page's background picture, [`kitchen.webp`](web/src/kitchen.webp), was made for this sample with FLUX.2 [klein]
   4B (`flux2-klein`) on Fornax4j.
 - The page follows Ionic's own React starter ([ionic-team/starters](https://github.com/ionic-team/starters),
-  `react-vite`, MIT licence) for its use of Ionic: Ionic's default palette and dark palette, a plain toolbar with a
-  large title on iOS, and Ionic's lists, cards and round buttons. The warm off-white page, rounded cards with soft
-  shadows and larger type were written for this sample.
+  `react-vite`, MIT licence) for its use of Ionic: Ionic's palette and dark palette, a plain toolbar with a large title
+  on iOS, and Ionic's lists, cards and round buttons. The warm off-white page, the terracotta primary colour, the warm
+  cards with soft shadows and the larger type were written for this sample.

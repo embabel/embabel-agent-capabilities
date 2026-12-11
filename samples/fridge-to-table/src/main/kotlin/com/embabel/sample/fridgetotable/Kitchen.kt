@@ -40,7 +40,11 @@ interface StepOutcome {
     val ran: Boolean
 }
 
-/** What the person asked for, typed or written down from their voice note. Blank when they asked for nothing. */
+/**
+ * What the person asked for, typed or written down from their voice note. Blank when they asked for nothing.
+ *
+ * @property note where it came from: "Typed", "None" (neither typed nor spoken), or the transcription step's note
+ */
 data class Request(val text: String, override val note: String, override val ran: Boolean = true) : StepOutcome
 
 /**

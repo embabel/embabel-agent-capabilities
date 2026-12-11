@@ -27,6 +27,7 @@ export default function App() {
   const stopFollowing = useRef(() => {})
   const running = steps !== null && meal === null && problem === null
   const askServer = isNative() && (server === null || changingServer)
+  const nothingAsked = voice === null && request.trim() === ''
 
   useEffect(() => () => stopFollowing.current(), [])
   const preview = usePreview(photo)
@@ -100,17 +101,19 @@ export default function App() {
                 {preview && !meal && <img className="preview" src={preview} alt="The photo to plan from" />}
                 <IonItem>
                   <IonTextarea
+                    className="request"
                     label="What would you like?"
                     labelPlacement="stacked"
-                    placeholder="Something quick and vegetarian"
+                    placeholder="e.g. something quick and vegetarian"
                     autoGrow
                     value={request}
                     disabled={voice !== null}
                     onIonInput={(event) => setRequest(event.detail.value ?? '')}
                   />
                 </IonItem>
+                {nothingAsked && <p className="nothing-asked">Nothing asked: we'll plan from what's in your fridge</p>}
               </IonList>
-              <div className="ion-padding-horizontal">
+              <div className="actions ion-padding-horizontal">
                 {voice
                   ? <IonButton shape="round" fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
                   : <RecordButton onRecorded={recorded} disabled={running} />}

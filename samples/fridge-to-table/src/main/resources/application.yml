@@ -31,3 +31,9 @@ fridge-to-table:
     transcription: whisper-base.en
     image: flux2-klein
     speech: kokoro
+
+  # The dish's picture: its size, and the image model's sampling steps (the main cost; empty for the model's
+  # own default). 12 is what Fornax4j Studio uses for flux2-klein.
+  dish:
+    size: 768
+    steps: 12

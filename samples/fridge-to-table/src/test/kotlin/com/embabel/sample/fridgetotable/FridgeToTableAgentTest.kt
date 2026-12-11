@@ -25,6 +25,7 @@ import com.embabel.agent.test.unit.FakeOperationContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,14 +51,14 @@ class FridgeToTableAgentTest {
 
     private val store by lazy { DirectoryMediaStore(media) }
 
-    private fun agent(server: StubFornax = fornax): FridgeToTableAgent {
+    private fun agent(server: StubFornax = fornax, dish: DishSettings = DishSettings()): FridgeToTableAgent {
         if (server !== fornax) {
             fornax.close()
             fornax = server
         }
         val provider = FornaxCapabilities(server.url)
         val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url)
-        return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled())
+        return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled(), dish)
     }
 
     private val photo by lazy { FridgePhoto(Media.png(StubFornax.PICTURE), "photo.png") }
@@ -126,6 +127,19 @@ class FridgeToTableAgentTest {
         val prompt = context.llmInvocations.single().prompt
         for (expected in listOf("Something quick", "eggs, spinach", "Salt eggs late.")) assertTrue(expected in prompt, prompt)
         assertEquals("a-hosted-model", context.llmInvocations.single().interaction.llm.model)
+    }
+
+    @Test
+    fun `the dish is drawn at the set size and sampling steps, by default 768x768 at 12 steps`() {
+        agent().drawDish(omelette)
+        val drawn = jacksonObjectMapper().readTree(fornax.bodies.getValue("/v1/images/generations"))
+        assertEquals("768x768", drawn["size"].asString())
+        assertEquals(12, drawn["steps"].asInt())
+
+        agent(dish = DishSettings(size = 512, steps = null)).drawDish(omelette)
+        val drawnByDefault = jacksonObjectMapper().readTree(fornax.bodies.getValue("/v1/images/generations"))
+        assertEquals("512x512", drawnByDefault["size"].asString())
+        assertFalse(drawnByDefault.has("steps"), drawnByDefault.toString())
     }
 
     @Test
@@ -231,7 +245,7 @@ class FridgeToTableAgentTest {
         assertFalse(unheard.ran)
         val notWrittenDown = prompt(unheard)
         assertTrue("They asked by voice, but it couldn't be written down." in notWrittenDown, notWrittenDown)
-        val nothingAsked = prompt(Request("", "Typed"))
+        val nothingAsked = prompt(Request("", "None"))
         assertTrue("They didn't ask for anything in particular." in nothingAsked, nothingAsked)
         assertFalse("They asked: They" in nothingAsked, nothingAsked)
         assertTrue("They asked: Soup" in prompt(Request("Soup", "Typed")))

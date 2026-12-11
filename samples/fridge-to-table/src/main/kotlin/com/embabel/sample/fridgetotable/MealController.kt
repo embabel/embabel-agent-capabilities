@@ -69,8 +69,9 @@ class MealController(
         val run = runs.start()
         val steps = models.bySteps()
         steps.forEach { (step, model) -> run.step(StepEvent(step, "waiting", model)) }
-        val asked: Any = spoken?.let(::VoiceNote) ?: Request(request.orEmpty().trim(), "Typed").also {
-            run.step(StepEvent(Step.TRANSCRIBE.action, "skipped", steps.getValue(Step.TRANSCRIBE.action), "Typed, so there was nothing to write down"))
+        val asked: Any = spoken?.let(::VoiceNote) ?: typedOrNothing(request).also {
+            val why = if (it.text.isEmpty()) "Nothing asked, so planning from the fridge alone" else "Typed, so there was nothing to write down"
+            run.step(StepEvent(Step.TRANSCRIBE.action, "skipped", steps.getValue(Step.TRANSCRIBE.action), why))
         }
 
         AgentInvocation.builder(platform)
@@ -100,6 +101,12 @@ class MealController(
     fun media(@PathVariable id: String): ResponseEntity<ByteArray> {
         val media = store.load(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No media $id")
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(media.mimeType)).body(media.bytes)
+    }
+
+    /** The typed request; with neither a voice note nor typed text, nothing was asked, and the source says so. */
+    private fun typedOrNothing(request: String?): Request {
+        val text = request.orEmpty().trim()
+        return Request(text, if (text.isEmpty()) "None" else "Typed")
     }
 
     private fun media(file: MultipartFile, types: Set<String>, what: String): Media {
