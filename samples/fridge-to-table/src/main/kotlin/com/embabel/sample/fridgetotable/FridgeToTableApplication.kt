@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Bean
 import java.net.URI
 
 @SpringBootApplication
-@EnableConfigurationProperties(ModelChoices::class, DishSettings::class)
+@EnableConfigurationProperties(ModelChoices::class, DishSettings::class, SpeechChoices::class)
 class FridgeToTableApplication {
 
     @Bean

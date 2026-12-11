@@ -18,7 +18,7 @@ action per step. Embabel plans their order from what each one takes and makes.
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `drawDish`: draw the finished dish | `ImageGeneration` | `flux2-klein` |
-| `readAloud`: read the recipe aloud | `SpeechSynthesis` | `kokoro` |
+| `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
 names the model that did it, as in "Ingredients found by qwen3-vl-4b, on this computer". If a model is missing or can't
@@ -83,6 +83,15 @@ reranker is picked this way.
 The dish's picture is drawn at `fridge-to-table.dish.size` (768, for 768×768) with `fridge-to-table.dish.steps`
 sampling steps (12, as Fornax4j Studio uses for `flux2-klein`). The steps are most of what the picture costs: fewer
 are faster and rougher. Leave `steps` empty for the model's own default, which is slower.
+
+### Who reads it aloud
+
+`fridge-to-table.speech.persona` in [`application.yml`](src/main/resources/application.yml) (or `PERSONA`) picks who
+reads the recipe aloud. The default, `walter`, is a laid-back, warm cook. The chat model rewrites the recipe in his
+words, from [`prompts/walter.txt`](src/main/resources/prompts/walter.txt), and the page shows his first line. When
+the photo shows fewer than three kinds of ingredient, he says the fridge is a bit bare before he starts. He speaks in
+`kokoro`'s `am_michael` voice (`fridge-to-table.speech.walter-voice`). With `plain`, the recipe is read as written, in
+the speech model's default voice. Either way, the recipe on the page is the same.
 
 ## The API
 

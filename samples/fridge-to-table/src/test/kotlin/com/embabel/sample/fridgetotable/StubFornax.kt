@@ -81,9 +81,13 @@ class StubFornax(
         }
     }
 
-    /** Boxes for a request with a picture in it; otherwise a recipe, as a chat model answering for Embabel would. */
+    /**
+     * Boxes for a request with a picture in it; Walter's words for his prompt; otherwise a recipe, as a chat model
+     * answering for Embabel would.
+     */
     private fun chat(request: String) =
         if ("image_url" in request) found
+        else if ("You are Walter" in request) """{"intro": "$WALTER_INTRO", "script": "$WALTER_INTRO Beat three eggs, man."}"""
         else """{"title": "Spinach and cheddar omelette", "ingredients": ["3 eggs", "a handful of spinach", "30 g cheddar"],
             "steps": ["Beat the eggs.", "Wilt the spinach.", "Cook the omelette and fold in the cheese."], "minutes": 15}"""
 
@@ -105,6 +109,9 @@ class StubFornax(
         )
 
         const val HEARD = "Something quick and vegetarian, please."
+
+        /** Walter's first words, as the stub chat model writes them. */
+        const val WALTER_INTRO = "Hey, eggs and spinach, man, nice."
 
         /** What the vision model finds: eggs and spinach, on Qwen3-VL's 0 to 1000 grid. */
         const val FOUND = """[{"bbox_2d": [100, 200, 300, 400], "label": "eggs"}, {"bbox_2d": [500, 250, 750, 600], "label": "spinach"}]"""

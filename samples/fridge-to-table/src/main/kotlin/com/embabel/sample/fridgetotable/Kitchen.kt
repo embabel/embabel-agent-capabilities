@@ -94,8 +94,17 @@ data class PlannedRecipe(val recipe: Recipe, override val note: String) : StepOu
 /** A picture of the finished dish, in the MediaStore; [id] is null when none could be made. */
 data class DishPicture(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
 
-/** The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read. */
-data class RecipeAudio(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
+/**
+ * The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read.
+ *
+ * @property intro the reader's first words, for the page, when a persona reads it; null when it's read as written
+ */
+data class RecipeAudio(
+    val id: String?,
+    override val note: String,
+    override val ran: Boolean = true,
+    val intro: String? = null,
+) : StepOutcome
 
 /** Everything the agent made: the goal. */
 data class Meal(

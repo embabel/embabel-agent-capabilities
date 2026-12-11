@@ -78,6 +78,7 @@ class MealControllerTest {
         assertEquals(2, meal["ingredients"]["found"].size())
         assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
+        assertEquals(StubFornax.WALTER_INTRO, meal["audio"]["intro"].asString())   // Walter, as the app's settings have it
         assertEquals("image/png", client.media(meal["photoId"].asString()))
     }
 
