@@ -57,6 +57,22 @@ data class ModelChoices(
 }
 
 /**
+ * `fridge-to-table.dish.*`: how the dish's picture is drawn. The sampling steps are what the picture costs, far more
+ * than its size: on a Fornax4j server, flux2-klein at 768×768 and 12 steps (what Fornax4j Studio uses for it) takes
+ * about 150 s on one test machine, where 512×512 at the model's own default took about 250 s.
+ *
+ * @property size the picture's width and height, in pixels
+ * @property steps sampling steps, or null for the model's own default
+ */
+@ConfigurationProperties(prefix = "fridge-to-table.dish")
+data class DishSettings(val size: Int = 768, val steps: Int? = 12) {
+    init {
+        require(size > 0) { "fridge-to-table.dish.size must be positive, not $size" }
+        require(steps == null || steps > 0) { "fridge-to-table.dish.steps must be positive, not $steps" }
+    }
+}
+
+/**
  * The model each step uses, and how to name it: "qwen3-vl-4b, on this computer".
  *
  * @param fornaxUrl the Fornax4j server's address, to say where its models run

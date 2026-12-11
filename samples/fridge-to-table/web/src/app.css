@@ -1,14 +1,38 @@
 /*
  * Ionic's own components, palette and dark palette (main.jsx), in a warm, friendly style: an off-white page, rounded
- * cards and lists with soft shadows, larger type and round buttons. In dark mode the page keeps Ionic's dark palette.
+ * cards and lists with soft shadows, larger type and round buttons. Ionic's primary colour is the theme's terracotta, so
+ * every Ionic component takes it; the other colours are Ionic's own, and in dark mode the page keeps Ionic's dark
+ * palette with a lighter terracotta.
+ *
+ * Contrast (WCAG): light, white on #a04828 is 6.1:1, and #a04828 on the page (#f4f1ea) 5.4:1, on the darkest part of
+ * the veiled picture 4.7:1 and on the cards (#fbf8f1) 5.7:1; dark, black on #e8835c is 7.8:1, and #e8835c on Ionic's
+ * dark page (#121212) 7.0:1 and on the lightest part of the veiled picture 5.8:1. Shade and tint are Ionic's own
+ * formula: 12% black, 10% white.
  */
 @media (prefers-color-scheme: light) {
   :root {
+    --ion-color-primary: #a04828;
+    --ion-color-primary-rgb: 160, 72, 40;
+    --ion-color-primary-contrast: #ffffff;
+    --ion-color-primary-contrast-rgb: 255, 255, 255;
+    --ion-color-primary-shade: #8d3f23;
+    --ion-color-primary-tint: #aa5a3e;
     --ion-background-color: #f4f1ea;
     --ion-background-color-rgb: 244, 241, 234;
     --ion-toolbar-background: #f4f1ea;
-    --ion-item-background: #ffffff;
-    --ion-card-background: #ffffff;
+    /* The cards and lists: a warm surface a shade lighter than the page, not plain white */
+    --ion-item-background: #fbf8f1;
+    --ion-card-background: #fbf8f1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ion-color-primary: #e8835c;
+    --ion-color-primary-rgb: 232, 131, 92;
+    --ion-color-primary-contrast: #000000;
+    --ion-color-primary-contrast-rgb: 0, 0, 0;
+    --ion-color-primary-shade: #cc7351;
+    --ion-color-primary-tint: #ea8f6c;
   }
 }
 
@@ -37,6 +61,39 @@ ion-card-content { font-size: 1rem; }
 ion-card-content h2 { margin-top: 0.75rem; font-weight: 700; color: var(--ion-text-color, #000); }
 ion-button { text-transform: none; font-weight: 600; } /* as written, so "Fill in <address>" shows the address as it will be typed */
 ion-button[expand='block'] { --padding-top: 14px; --padding-bottom: 14px; min-height: 48px; }
+
+/* The action buttons under the first list: as far apart as two cards are (an ion-card's 10px margin) */
+.actions { display: flex; flex-direction: column; gap: 10px; margin: 4px 0; }
+.actions > ion-button { margin: 0; }
+
+/* Listening: a ring pulses round the record button; with reduced motion it holds still */
+.record-button.listening { border-radius: 999px; animation: listening 1.4s ease-out infinite; }
+@keyframes listening {
+  from { box-shadow: 0 0 0 0 rgba(var(--ion-color-primary-rgb), 0.55); }
+  to { box-shadow: 0 0 0 14px rgba(var(--ion-color-primary-rgb), 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .record-button.listening { animation: none; box-shadow: 0 0 0 6px rgba(var(--ion-color-primary-rgb), 0.35); }
+}
+
+/* For screen readers only */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The photo row's icon sits by its label, not at Ionic's 32px list keyline */
+.photo-picker ion-icon[slot='start'] { margin-inline-end: 16px; }
+
+/* Under the request: with nothing asked, the meal is planned from the fridge alone */
+.nothing-asked { margin: 0 16px 12px; font-size: 0.875rem; color: var(--ion-color-medium); }
+/* The request's placeholder is plainly a hint: smaller, slanted and lighter than what is typed */
+ion-textarea.request { --placeholder-font-style: italic; --placeholder-color: var(--ion-color-medium); --placeholder-opacity: 1; }
+ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 
 .preview, .dish { display: block; width: 100%; border-radius: 8px; }
 .preview { max-width: calc(100% - 32px); margin: 0 16px 12px; }

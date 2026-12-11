@@ -48,6 +48,7 @@ class FridgeToTableAgent(
     private val store: MediaStore,
     private val models: Models,
     private val notes: CookingNotes,
+    private val dish: DishSettings,
 ) {
 
     /** A spoken request becomes text. A typed one is already a [Request], so this doesn't run. */
@@ -113,7 +114,7 @@ class FridgeToTableAgent(
         val recipe = planned.recipe
         val prompt = "${recipe.title}, made with ${recipe.ingredients.take(6).joinToString(", ")}, freshly plated on a " +
             "simple dish on a wooden kitchen table, soft daylight, appetising food photography"
-        val picture = images.generateImages(ImageRequest(prompt, model, width = 768, height = 768)).first()
+        val picture = images.generateImages(ImageRequest(prompt, model, width = dish.size, height = dish.size, steps = dish.steps)).first()
         DishPicture(store.save(picture).id, "Dish drawn by $named")
     }
 

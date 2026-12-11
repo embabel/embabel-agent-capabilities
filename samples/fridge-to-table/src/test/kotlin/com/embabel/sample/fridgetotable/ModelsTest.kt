@@ -19,6 +19,7 @@ import com.embabel.agent.capabilities.CapabilityRegistry
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -78,5 +79,12 @@ class ModelsTest {
     @Test
     fun `every step is named by its action`() {
         assertEquals(Step.entries.map { it.action }, models().bySteps().keys.toList())
+    }
+
+    @Test
+    fun `a dish picture's size and steps must be positive, and steps may be left to the model`() {
+        assertThrows<IllegalArgumentException> { DishSettings(size = 0) }
+        assertThrows<IllegalArgumentException> { DishSettings(steps = 0) }
+        assertNull(DishSettings(steps = null).steps)
     }
 }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
@@ -49,6 +50,14 @@ class MealControllerTest {
 
     private val client by lazy { RunClient("http://127.0.0.1:$port") }
 
+    @Autowired
+    lateinit var dish: DishSettings
+
+    @Test
+    fun `the dish's picture is set in application yml, 768x768 at 12 steps`() {
+        assertEquals(DishSettings(size = 768, steps = 12), dish)
+    }
+
     @Test
     fun `a typed request runs every step but transcription, and streams each one`() {
         val run = client.start(photo = StubFornax.PICTURE to "image/png", request = "Something quick")
@@ -63,6 +72,8 @@ class MealControllerTest {
 
         val meal = events.last().also { assertEquals("meal", it.name) }.json
         assertEquals("Something quick", meal["request"]["text"].asString())
+        assertEquals("Typed", meal["request"]["note"].asString())
+        assertEquals("Typed, so there was nothing to write down", finalSteps.getValue("transcribeRequest")["note"].asString())
         assertEquals("Spinach and cheddar omelette", meal["recipe"]["recipe"]["title"].asString())
         assertEquals(2, meal["ingredients"]["found"].size())
         assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
@@ -120,6 +131,21 @@ class MealControllerTest {
 
         assertEquals("skipped", events.last { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.json["state"].asString())
         assertEquals("Soup", events.last().json["request"]["text"].asString())
+    }
+
+    @Test
+    fun `with neither a voice note nor typed text, nothing was asked, and the meal is planned from the fridge alone`() {
+        for (request in listOf(null, "", "   ")) {
+            val run = client.start(photo = StubFornax.PICTURE to "image/png", request = request)
+            val events = client.events(run)
+
+            val transcribe = events.last { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.json
+            assertEquals("skipped", transcribe["state"].asString())
+            assertEquals("Nothing asked, so planning from the fridge alone", transcribe["note"].asString(), "request: $request")
+            val meal = events.last().also { assertEquals("meal", it.name) }.json
+            assertEquals("", meal["request"]["text"].asString())
+            assertEquals("None", meal["request"]["note"].asString(), "request: $request")
+        }
     }
 
     @Test
