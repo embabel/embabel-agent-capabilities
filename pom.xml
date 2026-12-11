@@ -34,6 +34,10 @@
 
     <properties>
         <embabel-agent.version>1.5.4</embabel-agent.version>
+        <!-- Fornax4j: fornax-api for the provider, and the starter's engines and natives, all at this one version -->
+        <fornax4j.version>0.3.13</fornax4j.version>
+        <!-- Empty unless a profile's coverage agent sets it: the integration tests add to it -->
+        <argLine/>
     </properties>
 
     <dependencyManagement>
@@ -52,6 +56,11 @@
                 <groupId>com.embabel.agent</groupId>
                 <artifactId>embabel-agent-capabilities-autoconfigure</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.fornax4j</groupId>
+                <artifactId>fornax-api</artifactId>
+                <version>${fornax4j.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.embabel.agent</groupId>
@@ -120,6 +129,8 @@
                             <excludes combine.self="override">
                                 <exclude>none</exclude>
                             </excludes>
+                            <!-- In-process models load native libraries -->
+                            <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
                         </configuration>
                     </plugin>
                 </plugins>

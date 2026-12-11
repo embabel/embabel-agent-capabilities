@@ -28,33 +28,91 @@ import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
 import com.embabel.agent.capabilities.tools.TranscriptionTools
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
+import org.liberationdata.fornax.api.spi.LocalProvider
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
+import org.springframework.core.io.ResourceLoader
 import java.nio.file.Path
+import java.util.ServiceLoader
 
 /**
- * A Fornax4j server as a capability provider, when `embabel.capabilities.fornax.url` is set and not blank
- * (`url: ${FORNAX_URL:}` with the variable unset means no Fornax, not a failed start).
+ * Fornax4j as a capability provider: one [Fornax] for the application, closed with it (which unloads its models), and
+ * a [FornaxCapabilities] over it.
+ *
+ * The models run on the Fornax4j Server at `embabel.capabilities.fornax.url` when it is set, and in-process, in this
+ * JVM, when it isn't; `embabel.capabilities.fornax.mode` (`in-process` or `server`) overrides that. An application may
+ * give its own [FornaxConfig] bean instead (to put some models on another server, say), or its own [Fornax].
  *
  * Runs before [CapabilitiesAutoConfiguration], so that its tools see the provider.
  */
 @AutoConfiguration(before = [CapabilitiesAutoConfiguration::class])
-@ConditionalOnClass(FornaxCapabilities::class)
-@ConditionalOnExpression("!'\${embabel.capabilities.fornax.url:}'.isBlank()")
+@ConditionalOnClass(FornaxCapabilities::class, Fornax::class)
 @EnableConfigurationProperties(CapabilitiesProperties::class)
 class FornaxCapabilitiesAutoConfiguration {
 
+    private val logger = LoggerFactory.getLogger(FornaxCapabilitiesAutoConfiguration::class.java)
+
     @Bean
     @ConditionalOnMissingBean
-    fun fornaxCapabilities(properties: CapabilitiesProperties): FornaxCapabilities = with(properties.fornax) {
-        FornaxCapabilities(url!!, apiKey?.takeIf(String::isNotBlank), requestTimeout)
+    fun fornaxConfig(properties: CapabilitiesProperties): FornaxConfig = fornaxConfig(properties.fornax)
+
+    /** The application's one [Fornax]: each keeps its own memory budget, so there is never a second. */
+    @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean
+    fun fornax(config: FornaxConfig, resources: ResourceLoader): Fornax {
+        val server = config.server()
+        if (server == null) {
+            check(ServiceLoader.load(LocalProvider.Factory::class.java, resources.classLoader).findFirst().isPresent) {
+                "Fornax4j would run the models in-process, as embabel.capabilities.fornax.url isn't set, but no Fornax4j " +
+                    "engine is on the classpath. Depend on embabel-agent-starter-capabilities, which has them (or on " +
+                    "org.fornax4j:fornax and org.fornax4j:fornax-natives), or set embabel.capabilities.fornax.url to use a " +
+                    "Fornax4j Server"
+            }
+            logger.info("Fornax4j runs the models in-process, on this machine's GPU")
+        } else {
+            logger.info("Fornax4j runs the models on the Fornax4j Server at {}", server)
+        }
+        return Fornax.open(config)
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun fornaxCapabilities(fornax: Fornax, config: FornaxConfig) = FornaxCapabilities(fornax, config.server())
+
+    companion object {
+
+        /**
+         * Where the models run, from `embabel.capabilities.fornax.*`: on the server at `url` if it is set, else
+         * in-process; `mode` overrides that.
+         *
+         * @throws IllegalStateException for `mode: server` without a `url`
+         * @throws IllegalArgumentException for a `url` that isn't http(s), or a key that would go to it in the clear
+         */
+        @JvmStatic
+        fun fornaxConfig(fornax: CapabilitiesProperties.Fornax): FornaxConfig {
+            val server = fornax.server
+            val mode = fornax.mode ?: if (server == null) CapabilitiesProperties.Mode.IN_PROCESS else CapabilitiesProperties.Mode.SERVER
+            return when (mode) {
+                CapabilitiesProperties.Mode.IN_PROCESS -> FornaxConfig.local()
+                CapabilitiesProperties.Mode.SERVER -> FornaxConfig.builder().server(
+                    checkNotNull(server) {
+                        "embabel.capabilities.fornax.mode is server, but embabel.capabilities.fornax.url isn't set: set " +
+                            "the Fornax4j Server's address (such as ${FornaxCapabilities.DEFAULT_URL}), or leave the mode " +
+                            "out to run the models in-process"
+                    },
+                    fornax.apiKey?.takeIf(String::isNotBlank),
+                ).build()
+            }
+        }
     }
 }
 

@@ -21,15 +21,16 @@ import com.embabel.agent.capabilities.Media
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.condition.EnabledIf
+import org.liberationdata.fornax.api.Fornax
 import org.junit.jupiter.api.io.TempDir
-import java.net.URI
 import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.test.assertTrue
 
 /**
- * Finding the ingredients against a real Fornax4j server's vision model, when `FORNAX_URL` is set: the foods in each
+ * Finding the ingredients with a real vision model, on a Fornax4j Server or in-process ([LiveFornax]): the foods in each
  * photo are found, and none that isn't there, what isn't food is found apart, and a photo stored on its side has its
  * boxes where the upright one does.
  * The tests of what is found run three times, to show how steady the model is.
@@ -37,9 +38,10 @@ import kotlin.test.assertTrue
  * ```
  * fornax server -m qwen3-vl-4b
  * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
+ * FORNAX_IN_PROCESS=true mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
  * ```
  */
-@EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
+@EnabledIf("com.embabel.sample.fridgetotable.LiveFornax#enabled")
 class FindIngredientsIT {
 
     @TempDir
@@ -48,9 +50,7 @@ class FindIngredientsIT {
     private fun found(photo: String): List<String> = ingredients(photo).photos.single().found.map { it.label }
 
     private fun ingredients(photo: String): Ingredients {
-        val url = URI.create(System.getenv("FORNAX_URL"))
-        val fornax = FornaxCapabilities(url, System.getenv("FORNAX_API_KEY"))
-        val models = Models(ModelChoices(chat = "unused", detection = "qwen3-vl-4b"), CapabilityRegistry(listOf(fornax)), url)
+        val models = Models(ModelChoices(chat = "unused", detection = "qwen3-vl-4b"), CapabilityRegistry(listOf(fornax)), LiveFornax.url)
         val agent = FridgeToTableAgent(fornax, fornax, fornax, fornax, fornax, DirectoryMediaStore(media), models, CookingNotes.bundled(), DishSettings(), SpeechChoices())
         val picture = Media(checkNotNull(javaClass.getResource("/$photo")).readBytes(), Media.JPEG)
         val ingredients = agent.findIngredients(FridgePhotos(listOf(FridgePhoto(picture, photo))))
@@ -97,5 +97,15 @@ class FindIngredientsIT {
         val labels = found("fridge.jpg")
 
         for (expected in listOf("egg", "cheese", "tomato", "lemon")) assertTrue(labels.any { expected in it }, "found $labels")
+    }
+
+    companion object {
+        /** One Fornax for the tests: in-process, each keeps its own models. */
+        private val opened: Fornax by lazy { Fornax.open(LiveFornax.config!!) }
+        private val fornax by lazy { FornaxCapabilities(opened, LiveFornax.url) }
+
+        @JvmStatic
+        @AfterAll
+        fun close() = opened.close()
     }
 }

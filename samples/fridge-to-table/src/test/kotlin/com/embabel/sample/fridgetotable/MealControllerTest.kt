@@ -272,7 +272,7 @@ class MealControllerTest {
         val last = client.events(run).last()
 
         assertEquals("failed", last.name)
-        assertEquals("Can't read the photo as image/png", last.json["message"].asString())
+        assertEquals("Can't read the picture as image/png", last.json["message"].asString())
     }
 
     @Test
@@ -451,6 +451,7 @@ class MealControllerTest {
         @DynamicPropertySource
         fun fornax(registry: DynamicPropertyRegistry) {
             registry.add("embabel.capabilities.fornax.url") { fornax.url.toString() }
+            registry.add("fridge-to-table.chat-server") { fornax.url.toString() }
             registry.add("embabel.models.default-llm") { "stub-chat" }
             registry.add("embabel.capabilities.media-directory") { System.getProperty("java.io.tmpdir") + "/fridge-to-table-test" }
         }

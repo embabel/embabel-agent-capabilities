@@ -24,14 +24,15 @@ action per step. Embabel plans their order from what each one takes and makes.
 |---|---|---|
 | `transcribeRequest`: write down the voice note (skipped when the request is typed, or nothing is asked) | `Transcription` | `whisper-base.en` |
 | `findIngredients`: find the foods and drinks in each photo, with a box round each, and what isn't food | `ObjectDetection` | `qwen3-vl-4b` |
-| `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
+| `pickTips`: pick the three cooking notes that fit best | `Reranking` | the readiest reranker (Qwen3-Reranker 0.6B) |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 | `drawDish`: draw the finished dish | `ImageGeneration` | `z-image-turbo` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
 names the model that did it, and where it ran: "3 ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
-the agent runs on, not the phone; a Fornax4j server at any other address reads "on" that host's name), or for a hosted
+the agent runs on, not the phone, whether the model runs in-process or on a Fornax4j server there; a server at any other
+address reads "on" that host's name), or for a hosted
 chat model, "hosted by" the provider Embabel is configured with. If a model is missing or can't run, only its own
 step says so and the rest carry on. Without an image model, for example, the recipe still comes, just with no picture.
 
@@ -78,17 +79,25 @@ batteries and the like, as the last words of a name) still keeps it out; the lis
 
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
-## Start the models
+## Where the models run
 
-Every model except the chat model runs on a [Fornax4j](https://fornax4j.org) server:
+Every model except the chat model runs on [Fornax4j](https://fornax4j.org), in one of two places:
 
-```sh
-fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo \
-    -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
-```
+- **In-process, the default.** The models run inside the sample's JVM, on this machine's GPU (Vulkan on Linux, Metal
+  on Apple silicon). Nothing else to install or start: the starter brings Fornax4j's engines and this machine's
+  natives. A model not on disk yet is downloaded into the Hugging Face cache on its first use, about 25 GB in all, most
+  of it `z-image-turbo` (about 21 GB); the log names each one and its size before it downloads. The reranker isn't
+  named, so the tips step uses one already on disk and is skipped without one; to download one, start with
+  `--fridge-to-table.models.reranker=ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf`.
+- **On a Fornax4j Server.** Set `--embabel.capabilities.fornax.url` (or `FORNAX_URL`), and `FORNAX_API_KEY` if the
+  server has a key, and the models run there:
 
-Fornax4j downloads the models the first time, about 25 GB in all, most of it `z-image-turbo` (about 21 GB). The sample looks for the
-server at `http://127.0.0.1:54154`. Set `FORNAX_URL` (and `FORNAX_API_KEY`, if the server has a key) to use another.
+  ```sh
+  fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo \
+      -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
+  ```
+
+  Use one when several apps share a GPU box, or to use models already loaded in Fornax4j Studio.
 
 ## Run it
 
@@ -104,28 +113,37 @@ mvn -pl samples/fridge-to-table -am package -DskipTests
 The chat model is a hosted one by default: Embabel's default OpenAI model. To run with it:
 
 ```sh
-OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar
+OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar        # in-process
+OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar \
+    --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                         # on a server
 ```
+
+The jar's manifest lets Fornax4j load its native libraries (`Enable-Native-Access: ALL-UNNAMED`). Run from another
+launcher, give the JVM `--enable-native-access=ALL-UNNAMED`; `mvn spring-boot:run` and the tests already do.
 
 Then open http://localhost:8080. To use another OpenAI model, add `--embabel.models.default-llm=<model>`. To use another
 provider, swap `embabel-agent-starter-openai` in the [`pom.xml`](pom.xml) for that provider's Embabel starter.
 
 ### Everything on your computer
 
-To use a chat model on the same Fornax4j server, add one to the server (`-m qwen3-4b`, say) and turn on the `local`
-profile:
+For the chat model too, run one on a Fornax4j Server (`fornax server -m qwen3-4b`, say) and turn on the `local`
+profile. Embabel reaches the chat model as an OpenAI-compatible server, at `CHAT_SERVER`, else `FORNAX_URL`, else
+`http://127.0.0.1:54154`. The other models still run in-process, or on the server too when the URL is set:
 
 ```sh
-SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar
+SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar   # the rest in-process
+SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar \
+    --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                              # all on the server
 ```
 
 `CHAT_MODEL` picks another of the server's chat models (the default is `qwen3-4b`).
 
 ### The models for each step
 
-Each step's model is set in [`application.yml`](src/main/resources/application.yml) under `fridge-to-table.models`. A
-step with no model set uses the readiest model on the server that can do it (the `CapabilityRegistry` picks it). The
-reranker is picked this way.
+Each step's model is set in [`application.yml`](src/main/resources/application.yml) under `fridge-to-table.models`.
+In-process, a model set there is downloaded on its first use if it isn't on disk; on a server, the server must have
+it. A step with no model set uses the readiest model that can do it (the `CapabilityRegistry` picks it): in-process,
+one on disk; otherwise, one on the server.
 
 The dish's picture is drawn by `z-image-turbo`, a distilled model, at `fridge-to-table.dish.size` (512, for 512×512)
 with `fridge-to-table.dish.steps` sampling steps (8) and a guidance scale of `fridge-to-table.dish.cfg-scale` (1), as
@@ -134,7 +152,8 @@ first load. The steps are most of what a picture costs: fewer are faster and rou
 
 `flux2-klein` draws a richer picture, more slowly (about 150 s at 768×768, 12 steps and a guidance scale of 4, its
 own, on the same machine). Add it
-to the server (`-m flux2-klein`; it shares its text encoder with `z-image-turbo`), and start the sample with:
+to the server (`-m flux2-klein`; it shares its text encoder with `z-image-turbo`), or let it download in-process, and
+start the sample with:
 
 ```sh
 java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar --fridge-to-table.models.image=flux2-klein --fridge-to-table.dish.size=768 --fridge-to-table.dish.steps=12 --fridge-to-table.dish.cfg-scale=4
@@ -220,7 +239,7 @@ the build steps.
 ## Tests
 
 ```sh
-mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
+mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j Server
 cd samples/fridge-to-table/web && npm test          # the step list, the photos, the boxes, following a run, the
                                                     # results page and going back, the reading that plays by itself,
                                                     # the start's picture, the cook under the spinner, the empty fridge,
@@ -230,14 +249,21 @@ cd samples/fridge-to-table/web && npm test          # the step list, the photos,
 Once the page is built and its packages are installed, `mvn verify` also runs the page in a headless Chrome or Chromium
 (the one installed; `CHROME_PATH` picks another), at a phone's size, against the stub server.
 
-The live test runs the whole flow, with the photo and voice note below, against a real server that has every model,
-the chat model too:
+The live tests run with real models, in-process or on a Fornax4j Server. The whole flow, with the photo and voice note
+below, needs every model, and the chat model on a server (`local` profile):
 
 ```sh
+# on a server that has every model, the chat model too
 fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qwen3-4b \
     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
+
+# in-process, on this machine's GPU, with only the chat model on a server
+fornax server -m qwen3-4b
+FORNAX_IN_PROCESS=true CHAT_SERVER=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
 ```
+
+In-process, the tests load the models into their own JVM: run them alone on the GPU.
 
 Another live test, `FindIngredientsIT`, needs only `qwen3-vl-4b`. It finds the ingredients in the photos below, three
 times each: the foods in each are found, and no egg or cheese in the one that has none. It also checks that
@@ -246,6 +272,7 @@ times each: the foods in each are found, and no egg or cheese in the one that ha
 
 ```sh
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
+FORNAX_IN_PROCESS=true mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
 ```
 
 ## Credits

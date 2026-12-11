@@ -12,7 +12,19 @@
     <artifactId>embabel-agent-starter-capabilities</artifactId>
     <packaging>jar</packaging>
     <name>Embabel Agent Starter: Capabilities</name>
-    <description>Starter for model capabilities, with the Fornax4j provider</description>
+    <description>Starter for model capabilities, with the Fornax4j provider and its engines, to run models in-process</description>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.fornax4j</groupId>
+                <artifactId>fornax-bom</artifactId>
+                <version>${fornax4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
 
@@ -23,6 +35,19 @@
         <dependency>
             <groupId>com.embabel.agent</groupId>
             <artifactId>embabel-agent-capabilities-fornax</artifactId>
+        </dependency>
+        <!-- Every Fornax4j engine, to run models in-process. An application that only uses a Fornax4j Server
+             excludes this and fornax-natives, or depends on embabel-agent-capabilities-fornax instead. -->
+        <dependency>
+            <groupId>org.fornax4j</groupId>
+            <artifactId>fornax</artifactId>
+        </dependency>
+        <!-- The GPU natives for the machine that builds: its POM picks this OS and architecture's jar by profile
+             (fornax-natives-linux-x86_64-vulkan, fornax-natives-macos-aarch64-metal), so only one comes -->
+        <dependency>
+            <groupId>org.fornax4j</groupId>
+            <artifactId>fornax-natives</artifactId>
+            <type>pom</type>
         </dependency>
     </dependencies>
 

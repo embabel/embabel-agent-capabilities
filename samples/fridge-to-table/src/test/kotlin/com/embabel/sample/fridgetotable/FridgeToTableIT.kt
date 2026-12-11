@@ -17,7 +17,7 @@ package com.embabel.sample.fridgetotable
 
 import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.condition.EnabledIf
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
@@ -27,17 +27,21 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The whole flow against a real Fornax4j server, when `FORNAX_URL` is set: the bundled photo and voice note in, a
- * meal out; and a photo with toothpaste and dish soap in it, which stay out of the recipe and into Walter's words,
- * three times, to show how steady the models are. Every model is on the server, the chat model too (the `local` profile; `CHAT_MODEL`, default `qwen3-4b`):
+ * The whole flow with real models, on a Fornax4j Server or in-process ([LiveFornax]): the bundled photo and voice note
+ * in, a meal out; and a photo with toothpaste and dish soap in it, which stay out of the recipe and into Walter's
+ * words, three times, to show how steady the models are. The chat model is on a Fornax4j Server either way (the
+ * `local` profile; `CHAT_MODEL`, default `qwen3-4b`, at `CHAT_SERVER`, default `FORNAX_URL`):
  *
  * ```
  * fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qwen3-4b \
  *     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
  * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
+ *
+ * fornax server -m qwen3-4b      # the chat model alone: the others run in the test's JVM
+ * FORNAX_IN_PROCESS=true CHAT_SERVER=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
  * ```
  */
-@EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
+@EnabledIf("com.embabel.sample.fridgetotable.LiveFornax#enabled")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("local")
 class FridgeToTableIT {

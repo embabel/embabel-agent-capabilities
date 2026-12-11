@@ -20,7 +20,6 @@ import com.embabel.agent.capabilities.CapabilityRegistry
 import com.embabel.agent.capabilities.DetectedObject
 import com.embabel.agent.capabilities.DirectoryMediaStore
 import com.embabel.agent.capabilities.Media
-import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.agent.test.unit.FakeOperationContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -62,7 +61,7 @@ class FridgeToTableAgentTest {
             fornax.close()
             fornax = server
         }
-        val provider = FornaxCapabilities(server.url)
+        val provider = server.capabilities()
         val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url, hostOf)
         return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled(), dish, speaking)
     }
@@ -165,7 +164,7 @@ class FridgeToTableAgentTest {
         assertEquals("Tips picked by qwen3-reranker-0.6b, on the agent's own GPU", tips.note)
         val sent = fornax.bodies.getValue("/v1/rerank")
         assertTrue("\"query\":\"Something quick. eggs, spinach\"" in sent, sent)
-        assertTrue("\"top_n\":3" in sent, sent)
+        assertTrue("top_n" !in sent, "every note is scored, and the best three kept by the provider: $sent")
     }
 
     @Test

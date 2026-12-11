@@ -31,9 +31,14 @@ import com.embabel.agent.capabilities.tools.SpeechTools
 import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.core.io.ClassPathResource
+import java.net.URI
 import java.nio.file.Path
 
 class CapabilitiesAutoConfigurationTest {
@@ -43,12 +48,18 @@ class CapabilitiesAutoConfigurationTest {
     )
 
     @Test
-    fun `without a Fornax address there is a registry and a store, but no provider and no tools`() {
+    fun `without a Fornax address, the models run in-process, with a tool for each capability`() {
         runner.run { context ->
-            assertThat(context).hasSingleBean(CapabilityRegistry::class.java)
-            assertThat(context).hasSingleBean(DirectoryMediaStore::class.java)
-            assertThat(context).doesNotHaveBean(FornaxCapabilities::class.java)
-            assertThat(context).doesNotHaveBean(ImageTools::class.java)
+            assertThat(context).hasNotFailed()
+            val fornax = context.getBean(FornaxCapabilities::class.java)
+            assertThat(fornax.inProcess).isTrue()
+            assertThat(fornax.server).isNull()
+            assertThat(context).hasSingleBean(Fornax::class.java)
+            assertThat(context).hasSingleBean(ImageTools::class.java)
+            assertThat(context).hasSingleBean(SpeechTools::class.java)
+            assertThat(context).hasSingleBean(TranscriptionTools::class.java)
+            assertThat(context).hasSingleBean(ObjectDetectionTools::class.java)
+            assertThat(context.getBean(CapabilityRegistry::class.java).models().map { it.id }).containsExactly("test-image")
             assertThat(context.getBean(MediaStore::class.java).toString()).isEqualTo(
                 "DirectoryMediaStore(${Path.of(System.getProperty("java.io.tmpdir"), "embabel-agent-media")})"
             )
@@ -56,43 +67,111 @@ class CapabilitiesAutoConfigurationTest {
     }
 
     @Test
-    fun `a Fornax address brings the provider and a tool for each of its capabilities`() {
+    fun `a Fornax address puts the models on that server, with a tool for each capability`() {
         runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154", "embabel.capabilities.fornax.api-key=k")
             .run { context ->
-                assertThat(context).hasSingleBean(FornaxCapabilities::class.java)
+                val fornax = context.getBean(FornaxCapabilities::class.java)
+                assertThat(fornax.inProcess).isFalse()
+                assertThat(fornax.server).isEqualTo(URI.create("http://127.0.0.1:54154"))
+                assertThat(context.getBean(FornaxConfig::class.java).toString()).contains("http://127.0.0.1:54154 (with a key)")
                 assertThat(context).hasSingleBean(ImageTools::class.java)
                 assertThat(context).hasSingleBean(SpeechTools::class.java)
                 assertThat(context).hasSingleBean(TranscriptionTools::class.java)
                 assertThat(context).hasSingleBean(ObjectDetectionTools::class.java)
-                assertThat(context.getBean(Reranking::class.java)).isSameAs(context.getBean(FornaxCapabilities::class.java))
-                assertThat(context.getBean(CapabilityRegistry::class.java)).isNotNull
+                assertThat(context.getBean(Reranking::class.java)).isSameAs(fornax)
             }
     }
 
     @Test
-    fun `an empty Fornax address, as from an unset variable, brings no provider`() {
+    fun `an empty Fornax address, as from an unset variable, runs the models in-process`() {
         runner.withPropertyValues("embabel.capabilities.fornax.url=")
             .run { context ->
                 assertThat(context).hasNotFailed()
-                assertThat(context).doesNotHaveBean(FornaxCapabilities::class.java)
-                assertThat(context).doesNotHaveBean(ImageTools::class.java)
+                assertThat(context.getBean(FornaxCapabilities::class.java).inProcess).isTrue()
             }
     }
 
     @Test
-    fun `without the Fornax module on the classpath, a Fornax address brings no provider and no failure`() {
-        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154")
-            .withClassLoader(FilteredClassLoader(FornaxCapabilities::class.java))
+    fun `mode in-process runs the models in-process, even with an address`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154", "embabel.capabilities.fornax.mode=in-process")
+            .run { context -> assertThat(context.getBean(FornaxCapabilities::class.java).inProcess).isTrue() }
+    }
+
+    @Test
+    fun `mode server with an address uses it`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154", "embabel.capabilities.fornax.mode=server")
+            .run { context ->
+                assertThat(context.getBean(FornaxCapabilities::class.java).server).isEqualTo(URI.create("http://127.0.0.1:54154"))
+            }
+    }
+
+    @Test
+    fun `mode server without an address is a clear startup error`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.mode=server")
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().hasMessageContaining(
+                    "embabel.capabilities.fornax.mode is server, but embabel.capabilities.fornax.url isn't set"
+                )
+            }
+    }
+
+    @Test
+    fun `a key that would go to another machine in the clear is a startup error`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=http://gpu-box:54154", "embabel.capabilities.fornax.api-key=k")
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().hasMessageContaining("in the clear")
+            }
+    }
+
+    @Test
+    fun `in-process with no Fornax4j engine on the classpath is a startup error saying what to add`() {
+        runner.withClassLoader(FilteredClassLoader(ClassPathResource(ENGINES)))
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause()
+                    .hasMessageContaining("no Fornax4j engine is on the classpath")
+                    .hasMessageContaining("embabel-agent-starter-capabilities")
+                    .hasMessageContaining("embabel.capabilities.fornax.url")
+            }
+    }
+
+    @Test
+    fun `a server needs no engine on the classpath`() {
+        runner.withClassLoader(FilteredClassLoader(ClassPathResource(ENGINES)))
+            .withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154")
+            .run { context -> assertThat(context).hasNotFailed() }
+    }
+
+    @Test
+    fun `the one Fornax is closed with the application`() {
+        lateinit var fornax: Fornax
+        runner.run { context -> fornax = context.getBean(Fornax::class.java) }
+
+        assertThrows<IllegalStateException> { fornax.models() }
+    }
+
+    @Test
+    fun `an application's own Fornax config decides where the models run`() {
+        runner.withBean(FornaxConfig::class.java, { FornaxConfig.builder().server(URI.create("http://127.0.0.1:9")).build() })
+            .run { context -> assertThat(context.getBean(FornaxCapabilities::class.java).server).isEqualTo(URI.create("http://127.0.0.1:9")) }
+    }
+
+    @Test
+    fun `without the Fornax module on the classpath, there is no provider and no failure`() {
+        runner.withClassLoader(FilteredClassLoader(FornaxCapabilities::class.java))
             .run { context ->
                 assertThat(context).hasNotFailed()
                 assertThat(context).hasSingleBean(CapabilityRegistry::class.java)
                 assertThat(context).doesNotHaveBean(ImageTools::class.java)
+                assertThat(context).doesNotHaveBean(Fornax::class.java)
             }
     }
 
     @Test
     fun `tools can be turned off`() {
-        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154", "embabel.capabilities.tools=false")
+        runner.withPropertyValues("embabel.capabilities.tools=false")
             .run { context ->
                 assertThat(context).hasSingleBean(FornaxCapabilities::class.java)
                 assertThat(context).doesNotHaveBean(ImageTools::class.java)
@@ -102,8 +181,7 @@ class CapabilitiesAutoConfigurationTest {
 
     @Test
     fun `two image providers get no tool, so the application picks`() {
-        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:54154")
-            .withBean("otherImages", ImageGeneration::class.java, { ImageGeneration { listOf(Media.png(byteArrayOf())) } })
+        runner.withBean("otherImages", ImageGeneration::class.java, { ImageGeneration { listOf(Media.png(byteArrayOf())) } })
             .run { context ->
                 assertThat(context).doesNotHaveBean(ImageTools::class.java)
                 assertThat(context).hasSingleBean(SpeechTools::class.java)
@@ -127,8 +205,13 @@ class CapabilitiesAutoConfigurationTest {
         runner.withBean(ModelSource::class.java, { source })
             .withPropertyValues("embabel.capabilities.media-directory=/tmp/configured-media")
             .run { context ->
-                assertThat(context.getBean(CapabilityRegistry::class.java).models().map { it.id }).containsExactly("own")
+                assertThat(context.getBean(CapabilityRegistry::class.java).models().map { it.id }).containsExactlyInAnyOrder("own", "test-image")
                 assertThat(context.getBean(MediaStore::class.java).toString()).isEqualTo("DirectoryMediaStore(/tmp/configured-media)")
             }
+    }
+
+    private companion object {
+        /** Where Fornax4j's engines are found: hidden, there are none. */
+        const val ENGINES = "META-INF/services/org.liberationdata.fornax.api.spi.LocalProvider\$Factory"
     }
 }

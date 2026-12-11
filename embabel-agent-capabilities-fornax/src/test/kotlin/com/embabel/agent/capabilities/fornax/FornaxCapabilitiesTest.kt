@@ -16,373 +16,319 @@
 package com.embabel.agent.capabilities.fornax
 
 import com.embabel.agent.capabilities.Availability
-import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.Box
+import com.embabel.agent.capabilities.Capability
 import com.embabel.agent.capabilities.CapabilityUnavailableException
 import com.embabel.agent.capabilities.DetectedObject
 import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageRequest
 import com.embabel.agent.capabilities.Media
-import com.embabel.agent.capabilities.RankedDocument
 import com.embabel.agent.capabilities.RerankRequest
 import com.embabel.agent.capabilities.SpeechRequest
-import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.TranscriptionRequest
-import com.sun.net.httpserver.HttpServer
+import com.embabel.agent.capabilities.fornax.StubServer.Companion.JSON
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import tools.jackson.module.kotlin.jacksonObjectMapper
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
 import java.io.ByteArrayInputStream
-import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.util.Base64
-import java.util.function.Supplier
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Against a stub that answers as fornax-server's routes do. */
+/** On a Fornax4j Server: against a stub that answers as one does, through `fornax-api`'s own server client. */
 class FornaxCapabilitiesTest {
 
-    private data class Seen(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray)
-
-    private val json = jacksonObjectMapper()
-    private val seen = mutableListOf<Seen>()
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val server = StubServer()
+    private val opened = mutableListOf<Fornax>()
 
     @AfterEach
-    fun stop() = server.stop(0)
-
-    /** Answers every request with [status], [type] and [body]. */
-    private fun answering(status: Int, type: String, body: ByteArray, key: String? = null): FornaxCapabilities =
-        answering(status, type, key) { body }
-
-    /** Answers each request with [status], [type] and the next [body]. */
-    private fun answering(status: Int, type: String, key: String? = null, body: () -> ByteArray): FornaxCapabilities {
-        server.createContext("/") { ex ->
-            seen += Seen(
-                ex.requestMethod, ex.requestURI.path,
-                ex.requestHeaders.mapValues { it.value.first() }.mapKeys { it.key.lowercase() },
-                ex.requestBody.readAllBytes(),
-            )
-            val answer = body()
-            ex.responseHeaders.add("Content-Type", type)
-            ex.sendResponseHeaders(status, answer.size.toLong())
-            ex.responseBody.use { it.write(answer) }
-        }
-        server.start()
-        return FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}/"), key)
+    fun stop() {
+        opened.forEach(Fornax::close)
+        server.close()
     }
 
-    private fun answeringJson(status: Int, body: String, key: String? = null) =
-        answering(status, "application/json", body.toByteArray(), key)
-
-    /** Answers each chat completion with the next of [contents], as a model's message. */
-    private fun answeringChats(vararg contents: String): FornaxCapabilities {
-        val next = contents.iterator()
-        return answering(200, "application/json") {
-            json.writeValueAsBytes(mapOf("choices" to listOf(mapOf("message" to mapOf("role" to "assistant", "content" to next.next())))))
-        }
+    private fun fornax(key: String? = null, url: URI = server.url): FornaxCapabilities {
+        val fornax = Fornax.open(FornaxConfig.builder().server(url, key).build()).also(opened::add)
+        return FornaxCapabilities(fornax, url)
     }
 
-    private fun prompt(request: Seen) = json.readTree(request.body)["messages"][0]["content"][1]["text"].asString()
+    private fun body(seen: StubServer.Seen) = JSON.readTree(seen.body)
 
     @Test
     fun `lists models with their capabilities and state`() {
-        val fornax = answeringJson(200, """
-            {"object": "list", "data": [
-              {"id": "flux2-klein", "kind": "image", "state": {"status": "loaded"}, "capabilities": ["image", "image_edit"]},
-              {"id": "kokoro", "kind": "speech", "state": {"status": "not_loaded"}, "capabilities": ["speech"]},
-              {"id": "whisper", "state": {"status": "loading", "progress": 0.5}, "capabilities": ["transcription", "Odd"]},
-              {"kind": "no id, so left out"}
-            ]}
-        """, key = "secret")
+        server.model("flux2-klein", "image", "image_edit", kind = "image")
+        server.model("kokoro", "speech", state = "not_loaded")
+        server.model("whisper-base.en", "transcription", "word_times", "language", state = "loading")
+        server.model("pulling", "image", state = "downloading")
 
-        val models = fornax.models()
+        val models = fornax(key = "secret").models()
 
-        assertEquals(listOf("flux2-klein", "kokoro", "whisper"), models.map { it.id })
+        assertEquals(listOf("flux2-klein", "kokoro", "whisper-base.en", "pulling"), models.map { it.id })
         assertEquals(setOf(Capability.IMAGE, Capability.IMAGE_EDIT), models[0].capabilities)
-        assertEquals(listOf(Availability.LOADED, Availability.NOT_LOADED, Availability.LOADING), models.map { it.availability })
-        assertEquals(setOf(Capability.TRANSCRIPTION, Capability("odd")), models[2].capabilities)
+        assertEquals(setOf(Capability.TRANSCRIPTION, Capability("word_times"), Capability("language")), models[2].capabilities)
+        assertEquals(
+            listOf(Availability.LOADED, Availability.NOT_LOADED, Availability.LOADING, Availability.NOT_LOADED),
+            models.map { it.availability },
+            "one being downloaded is cold",
+        )
         assertEquals("image", models[0].kind)
-        assertNull(models[2].kind)
+        assertNull(models[1].kind)
         assertEquals("fornax", models[0].provider)
-        assertEquals("Bearer secret", seen.single().headers["authorization"])
-        assertEquals("GET /v1/models", "${seen[0].method} ${seen[0].path}")
+        assertEquals("Bearer secret", server.seen.single().headers["authorization"])
+        assertEquals("GET /v1/models", "${server.seen[0].method} ${server.seen[0].path}")
     }
 
     @Test
-    fun `a model whose state is missing or unknown has unknown availability`() {
-        val fornax = answeringJson(200, """
-            {"data": [{"id": "a", "capabilities": ["image"]}, {"id": "b", "state": {"status": "failed"}, "capabilities": ["image"]}]}
-        """)
+    fun `says where its models run`() {
+        val fornax = fornax()
 
-        assertEquals(listOf(Availability.UNKNOWN, Availability.UNKNOWN), fornax.models().map { it.availability })
+        assertFalse(fornax.inProcess)
+        assertEquals(server.url, fornax.server)
+        assertEquals("FornaxCapabilities(${server.url})", fornax.toString())
     }
 
     @Test
-    fun `generates images from base64 PNGs`() {
-        val png = byteArrayOf(-119, 80, 78, 71)
-        val fornax = answeringJson(200, """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(png)}"}], "output_format": "png"}""")
+    fun `generates images as PNGs, with the size, count, steps, guidance and seed asked for`() {
+        val png = StubServer.png()
+        server.model("flux2-klein", "image")
+        server.json("/v1/images/generations") { """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(png)}"}]}""" }
 
-        val images = fornax.generateImages(ImageRequest("a kiln", model = "flux2-klein", width = 512, height = 768, count = 1, seed = 7))
+        val images = fornax().generateImages(ImageRequest("a kiln", model = "flux2-klein", width = 512, height = 768, steps = 4, cfgScale = 1.5, seed = 7))
 
         assertEquals(listOf(Media.png(png)), images)
-        val sent = json.readTree(seen.single().body)
-        assertEquals("/v1/images/generations", seen.single().path)
+        val sent = body(server.to("/v1/images/generations").single())
         assertEquals("a kiln", sent["prompt"].asString())
         assertEquals("flux2-klein", sent["model"].asString())
         assertEquals("512x768", sent["size"].asString())
         assertEquals(1, sent["n"].asInt())
+        assertEquals(4, sent["steps"].asInt())
+        assertEquals(1.5, sent["cfg_scale"].asDouble())
         assertEquals(7, sent["seed"].asLong())
-        assertEquals("b64_json", sent["response_format"].asString())
-        assertNull(sent["steps"], "left out, so the model's own")
-        assertNull(seen.single().headers["authorization"], "no key, no header")
+        assertNull(server.seen.first().headers["authorization"], "no key, no header")
+        assertTrue(server.seen.none { it.path.endsWith("/download") }, "a server's models are the server's to download")
     }
 
     @Test
-    fun `sends steps and guidance when given`() {
-        val fornax = answeringJson(200, """{"data": []}""")
+    fun `a request that names no model gets the readiest that can do it`() {
+        server.model("cold-image", "image", state = "not_loaded")
+        server.model("kokoro", "speech")
+        server.model("warm-image", "image")
+        server.json("/v1/images/generations") { """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(StubServer.png())}"}]}""" }
 
-        fornax.generateImages(ImageRequest("a kiln", steps = 4, cfgScale = 1.5))
+        fornax().generateImages(ImageRequest("a kiln"))
 
-        val sent = json.readTree(seen.single().body)
-        assertEquals(4, sent["steps"].asInt())
-        assertEquals(1.5, sent["cfg_scale"].asDouble())
-        assertNull(sent["model"], "left out, so the server's default image model")
+        assertEquals("warm-image", body(server.to("/v1/images/generations").single())["model"].asString())
+    }
+
+    @Test
+    fun `a request that names no model, where none can do it, is unavailable`() {
+        server.model("kokoro", "speech")
+
+        val e = assertThrows<CapabilityUnavailableException> { fornax().generateImages(ImageRequest("a kiln")) }
+
+        assertEquals(FornaxCapabilities.NO_MODEL, e.code)
+        assertTrue("has no image model" in e.message!!, e.message)
     }
 
     @Test
     fun `speaks text as a WAV`() {
-        val wav = "RIFF....WAVE".toByteArray()
-        val fornax = answering(200, "audio/wav", wav)
+        server.model("kokoro", "speech")
+        server.answers["/v1/audio/speech"] = { StubServer.Answer(200, "audio/wav", StubServer.wav(frames = 2400, rate = 24000f)) }
 
-        val speech = fornax.speak(SpeechRequest("hello", voice = "af_heart", speed = 1.5f))
+        val speech = fornax().speak(SpeechRequest("hello", model = "kokoro", voice = "af_heart", speed = 1.5f))
 
-        assertEquals(Media.wav(wav), speech)
-        val sent = json.readTree(seen.single().body)
-        assertEquals("/v1/audio/speech", seen.single().path)
+        assertEquals(Media.WAV, speech.mimeType)
+        assertEquals("RIFF", String(speech.bytes, 0, 4))
+        assertEquals(0.1, WavSamples.read(speech.bytes).seconds, 1e-6)
+        val sent = body(server.to("/v1/audio/speech").single())
         assertEquals("hello", sent["input"].asString())
+        assertEquals("kokoro", sent["model"].asString())
         assertEquals("af_heart", sent["voice"].asString())
         assertEquals(1.5, sent["speed"].asDouble())
-        assertEquals("wav", sent["response_format"].asString())
-        assertNull(sent["model"], "left out, so the server's default speech model")
     }
 
     @Test
-    fun `transcribes a WAV sent as multipart`() {
-        val fornax = answeringJson(200, """
-            {"task": "transcribe", "language": "english", "duration": 2.5, "text": "hello there",
-             "segments": [{"id": 0, "start": 0.0, "end": 2.5, "text": " hello there"}], "words": []}
-        """)
+    fun `speech at the model's own pace leaves the speed out`() {
+        server.model("kokoro", "speech")
+        server.answers["/v1/audio/speech"] = { StubServer.Answer(200, "audio/wav", StubServer.wav()) }
 
-        val transcript = fornax.transcribe(TranscriptionRequest(Media.wav("RIFF-audio".toByteArray()), model = "whisper", language = "en", prompt = "Kiln"))
+        fornax().speak(SpeechRequest("hello"))
+
+        val sent = body(server.to("/v1/audio/speech").single())
+        assertNull(sent["speed"])
+        assertNull(sent["voice"])
+        assertEquals("kokoro", sent["model"].asString(), "the readiest speech model")
+    }
+
+    @Test
+    fun `transcribes a WAV, with its language for a model told one, and its words as segments`() {
+        server.model("whisper-base.en", "transcription", "word_times", "language")
+        server.json("/v1/audio/transcriptions") {
+            """{"text": " hello there", "language": "english", "duration": 1.0,
+                "words": [{"word": "hello", "start": 0.0, "end": 0.4}, {"word": "there", "start": 0.5, "end": 0.9}]}"""
+        }
+
+        val transcript = fornax().transcribe(
+            TranscriptionRequest(Media.wav(StubServer.wav(frames = 16000, rate = 16000f, channels = 2)), model = "whisper-base.en", language = "en", prompt = "Kiln")
+        )
 
         assertEquals("hello there", transcript.text)
-        assertEquals("english", transcript.language)
-        assertEquals(2.5, transcript.durationSeconds)
-        assertEquals(" hello there", transcript.segments.single().text)
-        val sent = String(seen.single().body)
-        assertTrue(seen.single().headers["content-type"]!!.startsWith("multipart/form-data; boundary="))
-        assertTrue("filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF-audio\r\n" in sent)
-        assertTrue("name=\"response_format\"\r\n\r\nverbose_json\r\n" in sent)
-        assertTrue("name=\"model\"\r\n\r\nwhisper\r\n" in sent)
-        assertTrue("name=\"language\"\r\n\r\nen\r\n" in sent)
-        assertTrue("name=\"prompt\"\r\n\r\nKiln\r\n" in sent)
+        assertEquals("en", transcript.language)
+        assertEquals(1.0, transcript.durationSeconds)
+        assertEquals(listOf("hello", "there"), transcript.segments.map { it.text })
+        assertEquals(0.5, transcript.segments[1].start)
+        val sent = server.to("/v1/audio/transcriptions").single()
+        assertTrue(sent.headers["content-type"]!!.startsWith("multipart/form-data; boundary="))
+        assertTrue("name=\"model\"\r\n\r\nwhisper-base.en\r\n" in sent.text, sent.text.take(400))
+        assertTrue("name=\"language\"\r\n\r\nen\r\n" in sent.text)
+        assertTrue("name=\"prompt\"" !in sent.text, "Fornax4j's transcriber takes no prompt")
+        assertTrue("Content-Type: audio/wav" in sent.text)
     }
 
     @Test
-    fun `a transcript the provider says little about has no language, duration or segments`() {
-        val fornax = answeringJson(200, """{"text": "hello"}""")
+    fun `a model that detects the language itself isn't told one`() {
+        server.model("qwen3-asr", "transcription")
+        server.json("/v1/audio/transcriptions") { """{"text": "hello"}""" }
 
-        val transcript = fornax.transcribe(TranscriptionRequest(Media.wav("RIFF".toByteArray())))
+        val transcript = fornax().transcribe(TranscriptionRequest(Media.wav(StubServer.wav()), language = "en"))
 
-        assertEquals(Transcript("hello"), transcript)
-        val sent = String(seen.single().body)
-        assertTrue("name=\"model\"" !in sent, "left out, so the server's default transcription model")
-    }
-
-    @Test
-    fun `an address without a trailing slash, or with a path, still reaches the routes under it`() {
-        answeringJson(200, """{"data": []}""")
-
-        FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}")).models()
-        FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}/proxy")).models()
-
-        assertEquals(listOf("/v1/models", "/proxy/v1/models"), seen.map { it.path })
+        assertEquals("hello", transcript.text)
+        assertEquals(emptyList(), transcript.segments)
+        assertTrue("name=\"language\"" !in server.to("/v1/audio/transcriptions").single().text)
     }
 
     @Test
     fun `transcribes only WAV audio`() {
-        val fornax = FornaxCapabilities(FornaxCapabilities.DEFAULT_URL)
-
-        assertThrows<IllegalArgumentException> { fornax.transcribe(TranscriptionRequest(Media.png(byteArrayOf(1)))) }
+        assertThrows<IllegalArgumentException> { fornax().transcribe(TranscriptionRequest(Media.png(StubServer.png()))) }
+        assertThrows<IllegalArgumentException> { fornax().transcribe(TranscriptionRequest(Media.wav("not a wav".toByteArray()))) }
+        assertTrue(server.to("/v1/audio/transcriptions").isEmpty())
     }
 
     @Test
-    fun `reranks documents, best first, with their text`() {
-        val fornax = answeringJson(200, """
-            {"model": "qwen3-reranker-0.6b", "results": [{"index": 2, "relevance_score": 0.93}, {"index": 0, "relevance_score": 0.12}],
-             "usage": {"prompt_tokens": 40, "total_tokens": 40}}
-        """)
+    fun `reranks documents, best first, keeping the best topN`() {
+        server.model("qwen3-reranker-0.6b", "rerank")
+        server.json("/v1/rerank") {
+            """{"results": [{"index": 2, "relevance_score": 0.75}, {"index": 0, "relevance_score": 0.125}, {"index": 1, "relevance_score": 0.5}]}"""
+        }
 
-        val ranked = fornax.rerank(RerankRequest("hot kilns", listOf("a kiln", "a cat", "a hot kiln"), model = "qwen3-reranker-0.6b", topN = 2))
+        val ranked = fornax().rerank(RerankRequest("hot kilns", listOf("a kiln", "a cat", "a hot kiln"), model = "qwen3-reranker-0.6b", topN = 2))
 
-        assertEquals(listOf(RankedDocument(2, "a hot kiln", 0.93), RankedDocument(0, "a kiln", 0.12)), ranked)
-        val sent = json.readTree(seen.single().body)
-        assertEquals("POST /v1/rerank", "${seen[0].method} ${seen[0].path}")
+        assertEquals(listOf(2 to "a hot kiln", 1 to "a cat"), ranked.map { it.index to it.document })
+        assertEquals(listOf(0.75, 0.5), ranked.map { it.score })
+        val sent = body(server.to("/v1/rerank").single())
         assertEquals("hot kilns", sent["query"].asString())
         assertEquals(listOf("a kiln", "a cat", "a hot kiln"), sent["documents"].values().map { it.asString() })
-        assertEquals("qwen3-reranker-0.6b", sent["model"].asString())
-        assertEquals(2, sent["top_n"].asInt())
+        assertNull(sent["top_n"], "every document is scored; the best are kept here")
     }
 
     @Test
-    fun `reranking leaves out the model and top_n when not given, and sorts what comes back`() {
-        val fornax = answeringJson(200, """{"results": [{"index": 0, "relevance_score": 0.1}, {"index": 1, "relevance_score": 0.8}]}""")
+    fun `reranking without topN keeps every document`() {
+        server.model("reranker", "rerank")
+        server.json("/v1/rerank") { """{"results": [{"index": 0, "relevance_score": 0.1}, {"index": 1, "relevance_score": 0.8}]}""" }
 
-        val ranked = fornax.rerank(RerankRequest("q", listOf("a", "b")))
-
-        assertEquals(listOf(1, 0), ranked.map { it.index })
-        val sent = json.readTree(seen.single().body)
-        assertNull(sent["model"])
-        assertNull(sent["top_n"])
+        assertEquals(listOf(1, 0), fornax().rerank(RerankRequest("q", listOf("a", "b"))).map { it.index })
     }
 
     @Test
-    fun `a ranking that names a document it wasn't sent is an error`() {
-        val fornax = answeringJson(200, """{"results": [{"index": 5, "relevance_score": 0.5}]}""")
+    fun `finds objects by asking a vision model for labelled boxes, the picture as a PNG`() {
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.chats("""[{"bbox_2d": [155, 297, 367, 562], "label": "cup"}]""")
+        val jpeg = java.io.ByteArrayOutputStream().also { ImageIO.write(java.awt.image.BufferedImage(6, 3, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it) }.toByteArray()
 
-        assertThrows<IllegalStateException> { fornax.rerank(RerankRequest("q", listOf("a"))) }
-    }
-
-    @Test
-    fun `a model that isn't a reranker is the server's 400`() {
-        val fornax = answeringJson(400, """{"error": {"message": "kokoro is not a reranker", "type": "invalid_request_error", "param": "model", "code": null}}""")
-
-        val e = assertThrows<FornaxException> { fornax.rerank(RerankRequest("q", listOf("a"), model = "kokoro")) }
-        assertEquals(400, e.status)
-        assertEquals("model", e.param)
-    }
-
-    @Test
-    fun `finds objects by asking a vision model for labelled boxes on chat completions`() {
-        val fornax = answeringJson(200, """
-            {"choices": [{"message": {"role": "assistant", "content": "[{\"bbox_2d\": [155, 297, 367, 562], \"label\": \"cup\"}]"}}]}
-        """)
-
-        val found = fornax.detectObjects(DetectionRequest(Media(byteArrayOf(1, 2), Media.JPEG), "qwen3-vl-4b", listOf("cup", "plant")))
+        val found = fornax().detectObjects(DetectionRequest(Media(jpeg, Media.JPEG), "qwen3-vl-4b", listOf("cup", "plant")))
 
         assertEquals(listOf(DetectedObject("cup", Box(0.155, 0.297, 0.367, 0.562))), found)
-        assertEquals("/v1/chat/completions", seen.single().path)
-        val sent = json.readTree(seen.single().body)
+        val sent = body(server.to("/v1/chat/completions").single())
         assertEquals("qwen3-vl-4b", sent["model"].asString())
-        assertEquals(0, sent["temperature"].asInt())
+        assertEquals(0.0, sent["temperature"].asDouble())
+        assertEquals(VisionGrounding.MAX_TOKENS, sent["max_tokens"].asInt())
         val parts = sent["messages"][0]["content"]
-        assertEquals("data:image/jpeg;base64,AQI=", parts[0]["image_url"]["url"].asString())
+        val url = parts[0]["image_url"]["url"].asString()
+        assertTrue(url.startsWith("data:image/png;base64,"), url.take(40))
+        val picture = ImageIO.read(ByteArrayInputStream(Base64.getDecoder().decode(url.substringAfter(','))))
+        assertEquals(6 to 3, picture.width to picture.height)
         assertTrue("cup, plant" in parts[1]["text"].asString(), parts[1]["text"].asString())
     }
 
     @Test
+    fun `a request that names no vision model gets the readiest one that chats and sees`() {
+        server.model("qwen3-4b", "chat")
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.chats("[]")
+
+        fornax().detectObjects(DetectionRequest(Media.png(StubServer.png())))
+
+        assertEquals("qwen3-vl-4b", body(server.to("/v1/chat/completions").single())["model"].asString())
+    }
+
+    @Test
     fun `for a kind of thing, the model first says what it sees, and only those are found`() {
-        val fornax = answeringChats(
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.chats(
             """["milk", "carrot"]""",
             """[{"bbox_2d": [100, 200, 300, 400], "label": "milk"}, {"bbox_2d": [500, 500, 600, 550], "label": "carrots"},
                 {"bbox_2d": [700, 100, 800, 300], "label": "egg"}]""",
         )
 
-        val found = fornax.detectObjects(DetectionRequest(Media(byteArrayOf(1, 2), Media.JPEG), "qwen3-vl-4b", kind = "foods"))
+        val found = fornax().detectObjects(DetectionRequest(Media.png(StubServer.png()), "qwen3-vl-4b", kind = "foods"))
 
         assertEquals(listOf("milk", "carrot"), found.map { it.label }, "named as first seen; the egg it wasn't asked for left out")
-        assertEquals(2, seen.size)
-        val asked = prompt(seen[0])
-        assertTrue("List the foods you can see" in asked, asked)
-        val located = prompt(seen[1])
-        assertTrue("milk, carrot." in located, located)
-        for (request in seen) {
-            val sent = json.readTree(request.body)
-            assertEquals("qwen3-vl-4b", sent["model"].asString())
-            assertEquals("data:image/jpeg;base64,AQI=", sent["messages"][0]["content"][0]["image_url"]["url"].asString())
-        }
-        assertEquals(VisionGrounding.NAMES_MAX_TOKENS, json.readTree(seen[0].body)["max_tokens"].asInt())
-        assertEquals(VisionGrounding.MAX_TOKENS, json.readTree(seen[1].body)["max_tokens"].asInt())
+        val asked = server.to("/v1/chat/completions").map(::body)
+        assertEquals(2, asked.size)
+        assertTrue("List the foods you can see" in asked[0]["messages"][0]["content"][1]["text"].asString())
+        assertTrue("milk, carrot." in asked[1]["messages"][0]["content"][1]["text"].asString())
+        assertEquals(VisionGrounding.NAMES_MAX_TOKENS, asked[0]["max_tokens"].asInt())
+        assertEquals(VisionGrounding.MAX_TOKENS, asked[1]["max_tokens"].asInt())
     }
 
     @Test
-    fun `a box named two ways for the same thing is kept once for a kind`() {
-        val fornax = answeringChats(
-            """["carrot"]""",
-            """[{"bbox_2d": [100, 200, 300, 400], "label": "carrot"}, {"bbox_2d": [100, 200, 300, 400], "label": "carrots"}]""",
-        )
+    fun `when the model sees nothing of the kind, it isn't asked for boxes`() {
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.chats("[]")
 
-        val found = fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)), kind = "foods"))
-
-        assertEquals(listOf("carrot"), found.map { it.label })
+        assertEquals(emptyList(), fornax().detectObjects(DetectionRequest(Media.png(StubServer.png()), kind = "foods")))
+        assertEquals(1, server.to("/v1/chat/completions").size)
     }
 
     @Test
     fun `a photo stored on its side is sent the way up it is shown, so the boxes are on that`() {
-        val fornax = answeringChats("[]")
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.chats("[]")
         val turned = Media(checkNotNull(javaClass.getResource("/table-turned.jpg")).readBytes(), Media.JPEG)
 
-        fornax.detectObjects(DetectionRequest(turned, lookFor = listOf("apple")))
+        fornax().detectObjects(DetectionRequest(turned, lookFor = listOf("apple")))
 
-        val url = json.readTree(seen.single().body)["messages"][0]["content"][0]["image_url"]["url"].asString()
-        assertTrue(url.startsWith("data:image/jpeg;base64,"), url.take(40))
+        val url = body(server.to("/v1/chat/completions").single())["messages"][0]["content"][0]["image_url"]["url"].asString()
         val sent = ImageIO.read(ByteArrayInputStream(Base64.getDecoder().decode(url.substringAfter(','))))
         val stored = ImageIO.read(ByteArrayInputStream(turned.bytes))
         assertEquals(stored.height to stored.width, sent.width to sent.height, "turned a quarter, as its EXIF says")
     }
 
     @Test
-    fun `when the model sees nothing of the kind, it isn't asked for boxes`() {
-        val fornax = answeringChats("[]")
+    fun `a picture that can't be read is refused before the model is asked`() {
+        server.model("qwen3-vl-4b", "chat", "vision")
 
-        assertEquals(emptyList(), fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)), kind = "foods")))
-        assertEquals(1, seen.size)
-    }
+        val jpeg = assertThrows<IllegalArgumentException> { fornax().detectObjects(DetectionRequest(Media(byteArrayOf(1, 2), Media.JPEG), "qwen3-vl-4b")) }
+        val png = assertThrows<IllegalArgumentException> { fornax().detectObjects(DetectionRequest(Media.png(byteArrayOf(1, 2)), "qwen3-vl-4b")) }
 
-    @Test
-    fun `an answer with no list of boxes is no objects`() {
-        val fornax = answeringJson(200, """{"choices": [{"message": {"role": "assistant", "content": "I see a table."}}]}""")
-
-        assertEquals(emptyList(), fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)))))
-        assertNull(json.readTree(seen.single().body)["model"], "left out, so the server's default")
-    }
-
-    @Test
-    fun `the key is asked before each call, so a new one is used at once`() {
-        var key: String? = "first"
-        server.createContext("/") { ex ->
-            seen += Seen(ex.requestMethod, ex.requestURI.path, ex.requestHeaders.mapValues { it.value.first() }.mapKeys { it.key.lowercase() }, byteArrayOf())
-            val body = """{"data": []}""".toByteArray()
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
-        }
-        server.start()
-        val fornax = FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}"), Supplier { key })
-
-        fornax.models()
-        key = "second"
-        fornax.models()
-        key = null
-        fornax.models()
-        key = " "
-        fornax.models()
-
-        assertEquals(listOf("Bearer first", "Bearer second", null, null), seen.map { it.headers["authorization"] })
+        assertEquals("Can't read the picture as image/jpeg", jpeg.message)
+        assertEquals("Can't read the picture as image/png", png.message)
+        assertTrue(server.to("/v1/chat/completions").isEmpty())
     }
 
     @Test
     fun `a model that isn't loaded is unavailable, with its id`() {
-        val fornax = answeringJson(409, """
-            {"error": {"message": "kokoro isn't loaded", "type": "invalid_request_error", "param": null, "code": "model_not_loaded"},
-             "id": "kokoro", "pinned": false, "size_bytes": 300000000}
-        """)
+        server.model("kokoro", "speech", state = "not_loaded")
+        server.error("/v1/audio/speech", 409, "model_not_loaded", "kokoro isn't loaded", extra = mapOf("id" to "kokoro", "size_bytes" to 300000000))
 
-        val e = assertThrows<CapabilityUnavailableException> { fornax.speak(SpeechRequest("hi", model = "kokoro")) }
+        val e = assertThrows<CapabilityUnavailableException> { fornax().speak(SpeechRequest("hi", model = "kokoro")) }
 
         assertEquals("model_not_loaded", e.code)
         assertEquals("kokoro", e.model)
@@ -391,34 +337,74 @@ class FornaxCapabilitiesTest {
 
     @Test
     fun `no memory to load a model is unavailable`() {
-        val fornax = answeringJson(409, """{"error": {"message": "no room", "type": "server_error", "code": "insufficient_memory"}}""")
+        server.model("flux2-klein", "image")
+        server.error("/v1/images/generations", 409, "insufficient_memory", "no room", extra = mapOf("id" to "flux2-klein"))
 
-        assertEquals("insufficient_memory", assertThrows<CapabilityUnavailableException> { fornax.generateImages(ImageRequest("x")) }.code)
+        val e = assertThrows<CapabilityUnavailableException> { fornax().generateImages(ImageRequest("x")) }
+
+        assertEquals("insufficient_memory", e.code)
+        assertEquals("flux2-klein", e.model)
     }
 
     @Test
-    fun `a 409 for another reason is a Fornax error, not unavailable`() {
-        val fornax = answeringJson(409, """{"error": {"message": "pinning would pass the budget", "type": "invalid_request_error", "code": "pin_budget"}}""")
+    fun `a model that failed part-way is a Fornax error, and isn't tried again`() {
+        server.model("flux2-klein", "image")
+        server.error("/v1/images/generations", 503, "model_failed", "a computation in the model failed part-way")
 
-        assertEquals(409, assertThrows<FornaxException> { fornax.speak(SpeechRequest("hi")) }.status)
+        val e = assertThrows<FornaxException> { fornax().generateImages(ImageRequest("x")) }
+
+        assertEquals(FornaxException.MODEL_FAILED, e.code)
+        assertEquals(1, server.to("/v1/images/generations").size)
+        assertEquals("org.liberationdata.fornax.api.ModelFailedException", e.cause!!.javaClass.name)
     }
 
     @Test
-    fun `other errors say the server's status, code and param`() {
-        val fornax = answeringJson(400, """{"error": {"message": "size must be WIDTHxHEIGHT", "type": "invalid_request_error", "param": "size", "code": null}}""")
+    fun `a model the server hasn't is a Fornax error naming the model`() {
+        val e = assertThrows<FornaxException> { fornax().speak(SpeechRequest("hi", model = "nobody")) }
 
-        val e = assertThrows<FornaxException> { fornax.generateImages(ImageRequest("x")) }
-
-        assertEquals(400, e.status)
-        assertEquals("size", e.param)
-        assertNull(e.code)
-        assertEquals("size must be WIDTHxHEIGHT", e.message)
+        assertEquals(FornaxException.MODEL_NOT_FOUND, e.code)
+        assertEquals("model", e.param)
     }
 
     @Test
-    fun `an error that isn't JSON still says the status`() {
-        val fornax = answering(502, "text/plain", "bad gateway".toByteArray())
+    fun `a model that can't do what it's asked is refused before any request`() {
+        server.model("kokoro", "speech")
 
-        assertEquals("Fornax answered 502", assertThrows<FornaxException> { fornax.models() }.message)
+        val e = assertThrows<FornaxException> { fornax().rerank(RerankRequest("q", listOf("a"), model = "kokoro")) }
+
+        assertEquals(FornaxException.MODEL_REFUSED, e.code)
+        assertTrue(server.to("/v1/rerank").isEmpty())
+    }
+
+    @Test
+    fun `other server errors keep its status and code`() {
+        server.model("flux2-klein", "image")
+        server.error("/v1/images/generations", 500, "internal_error", "it broke")
+
+        val e = assertThrows<FornaxException> { fornax().generateImages(ImageRequest("x")) }
+
+        assertEquals(500, e.status)
+        assertEquals("internal_error", e.code)
+        assertEquals("it broke", e.message)
+    }
+
+    @Test
+    fun `a refused key is a Fornax error with the server's status`() {
+        server.error("/v1/models", 401, null, "no")
+
+        val e = assertThrows<FornaxException> { fornax(key = "wrong").models() }
+
+        assertEquals(401, e.status)
+        assertEquals(FornaxException.SERVER_REFUSED, e.code)
+    }
+
+    @Test
+    fun `a server that can't be reached is a Fornax error naming it`() {
+        val nobody = ServerSocket(0).use { URI.create("http://127.0.0.1:${it.localPort}") }
+
+        val e = assertThrows<FornaxException> { fornax(url = nobody).models() }
+
+        assertEquals(FornaxException.SERVER_UNREACHABLE, e.code)
+        assertEquals(0, e.status)
     }
 }

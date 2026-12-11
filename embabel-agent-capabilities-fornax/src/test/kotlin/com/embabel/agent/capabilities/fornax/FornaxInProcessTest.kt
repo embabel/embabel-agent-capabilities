@@ -1,0 +1,161 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.agent.capabilities.fornax
+
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.ImageRequest
+import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.SpeechRequest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
+import org.liberationdata.fornax.api.ModelFailedException
+import org.liberationdata.fornax.api.NoDiskSpaceException
+import org.liberationdata.fornax.api.NoRoomException
+import org.slf4j.LoggerFactory
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** In-process: against a fake engine, found on the classpath as Fornax4j's own are. */
+class FornaxInProcessTest {
+
+    private val fornax = Fornax.open(FornaxConfig.local())
+    private val capabilities = FornaxCapabilities(fornax, null)
+    private val log = ListAppender<ILoggingEvent>().apply { start() }
+    private val logger = LoggerFactory.getLogger(FornaxCapabilities::class.java) as Logger
+
+    @BeforeEach
+    fun listen() {
+        FakeEngine.reset()
+        logger.addAppender(log)
+    }
+
+    @AfterEach
+    fun stop() {
+        logger.detachAppender(log)
+        fornax.close()
+        FakeEngine.reset()
+    }
+
+    private fun logged() = log.list.map { it.formattedMessage }
+
+    @Test
+    fun `says its models run in-process`() {
+        assertTrue(capabilities.inProcess)
+        assertNull(capabilities.server)
+        assertEquals("FornaxCapabilities(in-process)", capabilities.toString())
+    }
+
+    @Test
+    fun `a model not on disk is downloaded before its first call, saying so with its size, and only once`() {
+        FakeEngine.sizes["z-image-turbo"] = 7L shl 30
+
+        capabilities.generateImages(ImageRequest("a kiln", model = "z-image-turbo", width = 8, height = 8))
+        capabilities.generateImages(ImageRequest("a kiln", model = "z-image-turbo", width = 8, height = 8))
+
+        assertEquals(listOf("z-image-turbo"), FakeEngine.downloaded)
+        assertEquals(listOf("z-image-turbo", "z-image-turbo"), FakeEngine.calls)
+        val lines = logged()
+        assertEquals(2, lines.size, "$lines")
+        assertEquals("Downloading z-image-turbo (7.0 GB) into the Hugging Face cache before its first use", lines[0])
+        assertTrue(lines[1].startsWith("Downloaded z-image-turbo (7.0 GB) in "), lines[1])
+    }
+
+    @Test
+    fun `a model on disk is used as it is, with nothing in the log`() {
+        FakeEngine.onDisk += "kokoro"
+
+        val speech = capabilities.speak(SpeechRequest("hello", model = "kokoro"))
+
+        assertEquals(Media.WAV, speech.mimeType)
+        assertEquals(emptyList(), FakeEngine.downloaded)
+        assertEquals(emptyList(), logged())
+    }
+
+    @Test
+    fun `a request that names no model gets one on disk`() {
+        FakeEngine.onDisk += "flux2-klein"
+
+        assertEquals(2, capabilities.generateImages(ImageRequest("a kiln", width = 8, height = 8, count = 2)).size)
+        assertEquals(listOf("flux2-klein"), FakeEngine.calls)
+    }
+
+    @Test
+    fun `with none on disk, a request that names no model is unavailable, saying to name one`() {
+        val e = assertThrows<CapabilityUnavailableException> { capabilities.generateImages(ImageRequest("a kiln")) }
+
+        assertEquals(FornaxCapabilities.NO_MODEL, e.code)
+        assertEquals("No image model is downloaded here: name one in the request, and it is downloaded on its first use", e.message)
+    }
+
+    @Test
+    fun `a download that fails says so, and is tried again on the next call`() {
+        FakeEngine.sizes["kokoro"] = 300L shl 20
+        FakeEngine.failure = NoDiskSpaceException("no room on disk for kokoro", "kokoro")
+
+        val e = assertThrows<CapabilityUnavailableException> { capabilities.speak(SpeechRequest("hi", model = "kokoro")) }
+        assertEquals("insufficient_disk", e.code)
+        assertTrue(logged().last().startsWith("Couldn't download kokoro: "), logged().last())
+
+        FakeEngine.failure = null
+        capabilities.speak(SpeechRequest("hi", model = "kokoro"))
+        assertEquals(listOf("kokoro", "kokoro"), FakeEngine.downloaded)
+    }
+
+    @Test
+    fun `no memory for a model is unavailable`() {
+        FakeEngine.onDisk += "flux2-klein"
+        FakeEngine.failure = NoRoomException("flux2-klein doesn't fit", "flux2-klein", 10, 5, emptyList())
+
+        val e = assertThrows<CapabilityUnavailableException> { capabilities.generateImages(ImageRequest("x", model = "flux2-klein")) }
+
+        assertEquals("insufficient_memory", e.code)
+        assertEquals("flux2-klein", e.model)
+    }
+
+    @Test
+    fun `a model that failed part-way is a Fornax error, the same as from a server, and isn't tried again`() {
+        FakeEngine.onDisk += "flux2-klein"
+        FakeEngine.failure = ModelFailedException(ModelFailedException.FAILED)
+
+        val e = assertThrows<FornaxException> { capabilities.generateImages(ImageRequest("x", model = "flux2-klein")) }
+
+        assertEquals(FornaxException.MODEL_FAILED, e.code)
+        assertEquals(0, e.status)
+        assertEquals(listOf("flux2-klein"), FakeEngine.calls)
+    }
+
+    @Test
+    fun `a model no engine here runs is a Fornax error naming it`() {
+        val e = assertThrows<FornaxException> { capabilities.speak(SpeechRequest("hi", model = "nobody")) }
+
+        assertEquals(FornaxException.MODEL_NOT_FOUND, e.code)
+    }
+
+    @Test
+    fun `a capability no engine here has says which module to add`() {
+        val e = assertThrows<FornaxException> { capabilities.transcribe(com.embabel.agent.capabilities.TranscriptionRequest(Media.wav(StubServer.wav()), model = "whisper-base.en")) }
+
+        assertTrue("org.fornax4j:fornax-whisper" in e.message!!, e.message)
+    }
+}

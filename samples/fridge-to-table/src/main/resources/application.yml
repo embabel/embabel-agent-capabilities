@@ -1,5 +1,6 @@
-# Fridge to Table. The models are on a Fornax4j server; the chat model is a hosted one (set OPENAI_API_KEY),
-# unless the "local" profile is on (application-local.yml).
+# Fridge to Table. Fornax4j runs the models in-process, in this JVM on this machine's GPU, unless FORNAX_URL (or
+# --embabel.capabilities.fornax.url) names a Fornax4j Server to run them on. The chat model is a hosted one (set
+# OPENAI_API_KEY), unless the "local" profile is on (application-local.yml).
 
 server:
   address: 127.0.0.1   # the agent's own machine only: the sample has no login
@@ -20,10 +21,12 @@ spring:
 embabel:
   capabilities:
     fornax:
-      url: ${FORNAX_URL:http://127.0.0.1:54154}
+      url: ${FORNAX_URL:}   # blank: in-process
       api-key: ${FORNAX_API_KEY:}
 
-# The model for each step. A step with none set (here, the reranker) uses the readiest one on the server that can do it.
+# The model for each step, by its Fornax4j name. In-process, a model not on disk yet is downloaded into the Hugging Face
+# cache on its first use. A step with none set uses the readiest one that can do it: on disk, in-process; on the server,
+# otherwise.
 fridge-to-table:
   models:
     chat: ${embabel.models.default-llm}
