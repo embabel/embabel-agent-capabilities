@@ -90,6 +90,20 @@ describe('App, the request', () => {
     expect(posted[0].has('voice')).toBe(false)
   })
 
+  it('keeps the meal and the request when the file picker is backed out of after a run', async () => {
+    api()
+    const { container } = render(<App />)
+    await photograph(container)
+    await type(container, 'Soup')
+    await press(container, 'Plan a meal')
+    await waitFor(() => expect(container.querySelector('ion-card')).not.toBeNull())
+
+    await act(async () => fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [] } }))
+
+    expect(container.querySelector('ion-card')).not.toBeNull()
+    expect(container.querySelector('textarea').value).toBe('Soup')
+  })
+
   it('clears the request when a new photo starts a new meal, and keeps it before the first', async () => {
     api()
     const { container } = render(<App />)
@@ -153,6 +167,33 @@ describe('App, the request', () => {
     await act(async () => answer(new Response(JSON.stringify({ id: 'run-1' }), { status: 202 })))
 
     expect(followed).not.toHaveBeenCalled()
+  })
+
+  it('forgets, with a new photo after a run, a recording that gave nothing', async () => {
+    const posted = api()
+    const { container } = render(<App />)
+    await photograph(container)
+    await press(container, 'Plan a meal')
+    await waitFor(() => expect(container.querySelector('ion-card')).not.toBeNull())
+    await act(async () => fireEvent.click(container.querySelector('.fake-record')))
+
+    await photograph(container)
+    await press(container, 'Plan a meal')
+
+    expect(posted).toHaveLength(2)
+  })
+
+  it('says nothing of a run whose start failed after a new photo came', async () => {
+    let fail
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve, reject) => { fail = reject })))
+    const { container } = render(<App />)
+    await photograph(container)
+    await press(container, 'Plan a meal')
+
+    await photograph(container)
+    await act(async () => fail(new Error('Network down')))
+
+    expect(container.querySelector('[role=alert]')).toBeNull()
   })
 
   it('logs what a run is started with, when debugging is on', async () => {

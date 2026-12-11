@@ -47,7 +47,8 @@ export default function App() {
 
   /** A new photo after a run starts a new one: the old run is no longer followed, and what was asked for it goes. */
   function photographed(file) {
-    if (steps !== null) {
+    // Backing out of the file picker gives no photo: the last meal stays
+    if (file && steps !== null) {
       stopFollowing.current()
       setRequest('')
       setVoice(null)
