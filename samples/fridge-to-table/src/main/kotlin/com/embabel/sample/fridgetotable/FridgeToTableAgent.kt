@@ -19,7 +19,9 @@ import com.embabel.agent.api.annotation.AchievesGoal
 import com.embabel.agent.api.annotation.Action
 import com.embabel.agent.api.annotation.Agent
 import com.embabel.agent.api.common.OperationContext
+import com.embabel.agent.capabilities.Box
 import com.embabel.agent.capabilities.CapabilityUnavailableException
+import com.embabel.agent.capabilities.DetectedObject
 import com.embabel.agent.capabilities.DetectionRequest
 import com.embabel.agent.capabilities.ImageGeneration
 import com.embabel.agent.capabilities.ImageRequest
@@ -62,16 +64,18 @@ class FridgeToTableAgent(
         Request(heard.text.trim(), "Written down by $named")
     }
 
-    /** The ingredients in the photo, and the photo with a box round each. */
+    /**
+     * The ingredients in the photo, and the photo with a box round each. The model first says which foods it sees,
+     * then boxes only those: asked to find a food by name, it tends to box something for it, there or not.
+     */
     @Action
     fun findIngredients(photo: FridgePhoto): Ingredients = using(
         Step.FIND,
         unavailable = { Ingredients(emptyList(), null, "No ingredients found: $it", ran = false) },
     ) { model, named ->
-        // A model may name one thing twice (spinach, and lettuce, in the same place): the first name is kept
-        val found = detection.detectObjects(DetectionRequest(photo.picture, model, LOOK_FOR)).distinctBy { it.box }
+        val found = placed(detection.detectObjects(DetectionRequest(photo.picture, model, kind = FOODS)))
         val marked = if (found.isEmpty()) null else store.save(MarkedPhoto.mark(photo.picture, found)).id
-        Ingredients(found, marked, "${if (found.isEmpty()) "No ingredients" else "Ingredients"} found by $named")
+        Ingredients(found, marked, "${counted(found)} found by $named")
     }
 
     /** The cooking notes that best fit the request and what's in the fridge. */
@@ -182,11 +186,17 @@ class FridgeToTableAgent(
     }
 
     companion object {
-        /** What the detection model looks for: what a home fridge often holds, at most [DetectionRequest.MAX_LOOK_FOR]. */
-        val LOOK_FOR = listOf(
-            "egg", "cheese", "tomato", "spinach", "lettuce", "pepper", "lemon", "lime", "yogurt", "milk",
-            "butter", "carrot", "onion", "cucumber", "mushroom", "chicken", "fish", "bread", "apple", "herbs",
-        )
+        /** What the detection model looks for: the kind of thing it names before it finds them. */
+        const val FOODS = "foods and drinks"
+
+        /** A box covering this much of the photo or more says the model couldn't place the food, not where it is. */
+        const val WHOLE_PHOTO = 0.9
+
+        /** Two boxes overlapping this much (their shared area over their combined area) are round the same thing. */
+        const val SAME_PLACE = 0.8
+
+        /** The lowest score kept, from a model that gives one. Qwen3-VL's boxes have no score. */
+        const val MIN_SCORE = 0.3
 
         /** How many cooking notes to keep. */
         const val TIPS = 3
@@ -196,5 +206,34 @@ class FridgeToTableAgent(
 
         /** Whether the photo could be read and showed fewer than [SPARSE] kinds of ingredient. */
         fun sparse(ingredients: Ingredients) = ingredients.ran && ingredients.names.size < SPARSE
+
+        /**
+         * The boxes that say where a food is, in the order found. Left out: a box with a score under [MIN_SCORE], a
+         * box covering [WHOLE_PHOTO] of the photo or more, and a box at the [SAME_PLACE] as one before it, as when a
+         * model names one thing twice (spinach, and lettuce, in the same place): the first name is kept.
+         */
+        fun placed(found: List<DetectedObject>): List<DetectedObject> =
+            found.fold(mutableListOf()) { kept, each ->
+                val score = each.score
+                val placeable = (score == null || score >= MIN_SCORE) && area(each.box) < WHOLE_PHOTO &&
+                    kept.none { overlap(it.box, each.box) >= SAME_PLACE }
+                kept.apply { if (placeable) add(each) }
+            }
+
+        /** "No ingredients", "1 ingredient", "3 ingredients": each kind once, as [Ingredients.names] lists them. */
+        private fun counted(found: List<DetectedObject>) = when (val kinds = found.distinctBy { it.label }.size) {
+            0 -> "No ingredients"
+            1 -> "1 ingredient"
+            else -> "$kinds ingredients"
+        }
+
+        private fun area(box: Box) = (box.right - box.left) * (box.bottom - box.top)
+
+        /** The area two boxes share, over the area they cover together: 1 for the same box, 0 for apart. */
+        private fun overlap(a: Box, b: Box): Double {
+            val shared = (minOf(a.right, b.right) - maxOf(a.left, b.left)).coerceAtLeast(0.0) *
+                (minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)).coerceAtLeast(0.0)
+            return shared / (area(a) + area(b) - shared)
+        }
     }
 }

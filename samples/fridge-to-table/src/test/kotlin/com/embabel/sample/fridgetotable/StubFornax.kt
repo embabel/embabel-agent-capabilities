@@ -17,6 +17,7 @@ package com.embabel.sample.fridgetotable
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
@@ -30,11 +31,13 @@ import javax.imageio.ImageIO
  *
  * @param models the model ids `GET /v1/models` lists, with their capability
  * @param notLoaded routes that answer 409 `model_not_loaded`, as a server started with `--load explicit` does
+ * @param seen what the vision model answers when asked which foods it sees
  * @param found what the vision model answers when asked for boxes
  */
 class StubFornax(
     private val models: Map<String, String> = DEFAULT_MODELS,
     private val notLoaded: Set<String> = emptySet(),
+    private val seen: String = SEEN,
     private val found: String = FOUND,
 ) : AutoCloseable {
 
@@ -43,6 +46,9 @@ class StubFornax(
 
     /** Each request's body, by path, the latest kept. */
     val bodies: MutableMap<String, String> = mutableMapOf()
+
+    /** The text of each question about a picture, in the order asked. */
+    val questions: MutableList<String> = CopyOnWriteArrayList()
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange -> exchange.use(::answer) }
@@ -82,12 +88,15 @@ class StubFornax(
     }
 
     /**
-     * Boxes for a request with a picture in it; Walter's words for his prompt; otherwise a recipe, as a chat model
-     * answering for Embabel would.
+     * For a request with a picture in it, the names of what's in it or boxes, whichever it asks for; Walter's words for
+     * his prompt; otherwise a recipe, as a chat model answering for Embabel would.
      */
     private fun chat(request: String) =
-        if ("image_url" in request) found
-        else if ("You are Walter" in request) """{"intro": "$WALTER_INTRO", "script": "$WALTER_INTRO Beat three eggs, man."}"""
+        if ("image_url" in request) {
+            val question = JSON.readTree(request)["messages"][0]["content"][1]["text"].asString()
+            questions += question
+            if (question.startsWith("List the")) seen else found
+        } else if ("You are Walter" in request) """{"intro": "$WALTER_INTRO", "script": "$WALTER_INTRO Beat three eggs, man."}"""
         else """{"title": "Spinach and cheddar omelette", "ingredients": ["3 eggs", "a handful of spinach", "30 g cheddar"],
             "steps": ["Beat the eggs.", "Wilt the spinach.", "Cook the omelette and fold in the cheese."], "minutes": 15}"""
 
@@ -113,6 +122,9 @@ class StubFornax(
         /** Walter's first words, as the stub chat model writes them. */
         const val WALTER_INTRO = "Hey, eggs and spinach, man, nice."
 
+        /** What the vision model sees in the photo. */
+        const val SEEN = """["eggs", "spinach"]"""
+
         /** What the vision model finds: eggs and spinach, on Qwen3-VL's 0 to 1000 grid. */
         const val FOUND = """[{"bbox_2d": [100, 200, 300, 400], "label": "eggs"}, {"bbox_2d": [500, 250, 750, 600], "label": "spinach"}]"""
 
@@ -121,6 +133,8 @@ class StubFornax(
 
         /** The first bytes of a WAV, to stand for speech. */
         val WAV: ByteArray = "RIFF$\u0000\u0000\u0000WAVEfmt ".toByteArray()
+
+        private val JSON = jacksonObjectMapper()
 
         private fun quoted(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
     }

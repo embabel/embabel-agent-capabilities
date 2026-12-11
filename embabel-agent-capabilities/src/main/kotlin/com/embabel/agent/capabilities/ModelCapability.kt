@@ -164,7 +164,8 @@ data class RankedDocument(val index: Int, val document: String, val score: Doubl
  * Finds the objects in a picture and where each one is, so they can be named and marked on it.
  *
  * A provider may answer with a vision-language model asked for labelled boxes, or with a detection model; callers
- * don't need to know which.
+ * don't need to know which. Boxes are on the picture as it is shown: a JPEG whose EXIF says to turn it is turned
+ * ([Media.upright]) before the model reads it.
  */
 fun interface ObjectDetection : ModelCapability {
 
@@ -176,16 +177,23 @@ fun interface ObjectDetection : ModelCapability {
  * @property image the picture, as a PNG, JPEG, GIF or BMP
  * @property model the model to use, or null for the provider's default
  * @property lookFor what to look for, such as `cup` or `keyboard`; empty to find every distinct object
+ * @property kind instead of [lookFor], the kind of thing to find, in the plural, such as `foods` or `tools`: the model
+ *   first names the things of that kind it sees, at most [MAX_LOOK_FOR], and then finds only those. Use it when the
+ *   picture may hold any of many things: a model asked to find a thing by name tends to box something for it, even
+ *   when it isn't there. Null to look for [lookFor], or for every distinct object.
  */
 data class DetectionRequest @JvmOverloads constructor(
     val image: Media,
     val model: String? = null,
     val lookFor: List<String> = emptyList(),
+    val kind: String? = null,
 ) {
     init {
         require(image.mimeType in PICTURES) { "Objects are found in a PNG, JPEG, GIF or BMP, not ${image.mimeType}" }
         require(lookFor.size <= MAX_LOOK_FOR) { "Look for at most $MAX_LOOK_FOR things at once, not ${lookFor.size}" }
         require(lookFor.none(String::isBlank)) { "What to look for can't be blank" }
+        require(kind == null || kind.isNotBlank()) { "The kind of thing to find can't be blank" }
+        require(kind == null || lookFor.isEmpty()) { "Look for named things or for a kind of thing, not both" }
     }
 
     companion object {

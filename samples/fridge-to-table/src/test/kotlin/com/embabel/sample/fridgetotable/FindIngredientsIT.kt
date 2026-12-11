@@ -1,0 +1,88 @@
+/*
+ * Copyright 2024-2026 Embabel Pty Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.embabel.sample.fridgetotable
+
+import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.DirectoryMediaStore
+import com.embabel.agent.capabilities.Media
+import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import org.junit.jupiter.api.RepeatedTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.io.TempDir
+import java.net.URI
+import java.nio.file.Path
+import kotlin.math.abs
+import kotlin.test.assertTrue
+
+/**
+ * Finding the ingredients against a real Fornax4j server's vision model, when `FORNAX_URL` is set: the foods in each
+ * photo are found, and none that isn't there, and a photo stored on its side has its boxes where the upright one does.
+ * The tests of what is found run three times, to show how steady the model is.
+ *
+ * ```
+ * fornax server -m qwen3-vl-4b
+ * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
+ * ```
+ */
+@EnabledIfEnvironmentVariable(named = "FORNAX_URL", matches = ".+")
+class FindIngredientsIT {
+
+    @TempDir
+    lateinit var media: Path
+
+    private fun found(photo: String): List<String> = ingredients(photo).found.map { it.label }
+
+    private fun ingredients(photo: String): Ingredients {
+        val url = URI.create(System.getenv("FORNAX_URL"))
+        val fornax = FornaxCapabilities(url, System.getenv("FORNAX_API_KEY"))
+        val models = Models(ModelChoices(chat = "unused", detection = "qwen3-vl-4b"), CapabilityRegistry(listOf(fornax)), url)
+        val agent = FridgeToTableAgent(fornax, fornax, fornax, fornax, fornax, DirectoryMediaStore(media), models, CookingNotes.bundled(), DishSettings(), SpeechChoices())
+        val picture = Media(checkNotNull(javaClass.getResource("/$photo")).readBytes(), Media.JPEG)
+        val ingredients = agent.findIngredients(FridgePhoto(picture, photo))
+        println("$photo: ${ingredients.note}: ${ingredients.found.joinToString { "${it.label} ${it.box}" }}")
+        assertTrue(ingredients.ran, ingredients.note)
+        return ingredients
+    }
+
+    @RepeatedTest(3)
+    fun `a home fridge without eggs or cheese has what's there found, and no egg or cheese`() {
+        val labels = found("fridge-at-home.jpg")
+
+        for (absent in listOf("egg", "cheese")) assertTrue(labels.none { absent in it }, "found $labels")
+        for (expected in listOf("milk", "carrot")) assertTrue(labels.any { expected in it }, "found $labels")
+    }
+
+    @Test
+    fun `the same photo stored on its side, as a phone stores it, has its boxes in the same places`() {
+        val plain = ingredients("fridge.jpg").found
+        val turned = ingredients("fridge-turned.jpg").found
+
+        for (food in listOf("egg", "lemon", "pepper")) {
+            val want = plain.first { food in it.label }.box
+            val got = turned.first { food in it.label }.box
+            val apart = maxOf(abs(want.left - got.left), abs(want.top - got.top), abs(want.right - got.right), abs(want.bottom - got.bottom))
+            assertTrue(apart < 0.05, "$food: $got on the turned photo, $want on the plain one")
+        }
+    }
+
+    @RepeatedTest(3)
+    fun `the fridge made for the sample still has its foods found`() {
+        val labels = found("fridge.jpg")
+
+        for (expected in listOf("egg", "cheese", "tomato", "lemon")) assertTrue(labels.any { expected in it }, "found $labels")
+    }
+}

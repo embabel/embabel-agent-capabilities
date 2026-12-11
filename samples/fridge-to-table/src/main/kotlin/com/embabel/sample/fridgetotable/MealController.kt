@@ -62,7 +62,8 @@ class MealController(
         @RequestParam(required = false) voice: MultipartFile?,
         @RequestParam(required = false) request: String?,
     ): ResponseEntity<Map<String, String>> {
-        val picture = media(photo, DetectionRequest.PICTURES, "photo")
+        // Turned the way up it is shown, once, so the boxes found, the marked photo and the photo served all agree
+        val picture = media(photo, DetectionRequest.PICTURES, "photo").upright()
         val spoken = voice?.takeUnless(MultipartFile::isEmpty)?.let { media(it, setOf(Media.WAV), "voice note") }
         val fridge = FridgePhoto(picture, store.save(picture).id)
 

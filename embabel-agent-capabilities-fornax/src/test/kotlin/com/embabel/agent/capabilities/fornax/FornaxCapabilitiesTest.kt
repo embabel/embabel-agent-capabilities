@@ -33,10 +33,12 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.io.ByteArrayInputStream
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.Base64
 import java.util.function.Supplier
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,16 +56,21 @@ class FornaxCapabilitiesTest {
     fun stop() = server.stop(0)
 
     /** Answers every request with [status], [type] and [body]. */
-    private fun answering(status: Int, type: String, body: ByteArray, key: String? = null): FornaxCapabilities {
+    private fun answering(status: Int, type: String, body: ByteArray, key: String? = null): FornaxCapabilities =
+        answering(status, type, key) { body }
+
+    /** Answers each request with [status], [type] and the next [body]. */
+    private fun answering(status: Int, type: String, key: String? = null, body: () -> ByteArray): FornaxCapabilities {
         server.createContext("/") { ex ->
             seen += Seen(
                 ex.requestMethod, ex.requestURI.path,
                 ex.requestHeaders.mapValues { it.value.first() }.mapKeys { it.key.lowercase() },
                 ex.requestBody.readAllBytes(),
             )
+            val answer = body()
             ex.responseHeaders.add("Content-Type", type)
-            ex.sendResponseHeaders(status, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
+            ex.sendResponseHeaders(status, answer.size.toLong())
+            ex.responseBody.use { it.write(answer) }
         }
         server.start()
         return FornaxCapabilities(URI.create("http://127.0.0.1:${server.address.port}/"), key)
@@ -71,6 +78,16 @@ class FornaxCapabilitiesTest {
 
     private fun answeringJson(status: Int, body: String, key: String? = null) =
         answering(status, "application/json", body.toByteArray(), key)
+
+    /** Answers each chat completion with the next of [contents], as a model's message. */
+    private fun answeringChats(vararg contents: String): FornaxCapabilities {
+        val next = contents.iterator()
+        return answering(200, "application/json") {
+            json.writeValueAsBytes(mapOf("choices" to listOf(mapOf("message" to mapOf("role" to "assistant", "content" to next.next())))))
+        }
+    }
+
+    private fun prompt(request: Seen) = json.readTree(request.body)["messages"][0]["content"][1]["text"].asString()
 
     @Test
     fun `lists models with their capabilities and state`() {
@@ -266,6 +283,65 @@ class FornaxCapabilitiesTest {
         val parts = sent["messages"][0]["content"]
         assertEquals("data:image/jpeg;base64,AQI=", parts[0]["image_url"]["url"].asString())
         assertTrue("cup, plant" in parts[1]["text"].asString(), parts[1]["text"].asString())
+    }
+
+    @Test
+    fun `for a kind of thing, the model first says what it sees, and only those are found`() {
+        val fornax = answeringChats(
+            """["milk", "carrot"]""",
+            """[{"bbox_2d": [100, 200, 300, 400], "label": "milk"}, {"bbox_2d": [500, 500, 600, 550], "label": "carrots"},
+                {"bbox_2d": [700, 100, 800, 300], "label": "egg"}]""",
+        )
+
+        val found = fornax.detectObjects(DetectionRequest(Media(byteArrayOf(1, 2), Media.JPEG), "qwen3-vl-4b", kind = "foods"))
+
+        assertEquals(listOf("milk", "carrot"), found.map { it.label }, "named as first seen; the egg it wasn't asked for left out")
+        assertEquals(2, seen.size)
+        val asked = prompt(seen[0])
+        assertTrue("List the foods you can see" in asked, asked)
+        val located = prompt(seen[1])
+        assertTrue("milk, carrot." in located, located)
+        for (request in seen) {
+            val sent = json.readTree(request.body)
+            assertEquals("qwen3-vl-4b", sent["model"].asString())
+            assertEquals("data:image/jpeg;base64,AQI=", sent["messages"][0]["content"][0]["image_url"]["url"].asString())
+        }
+        assertEquals(VisionGrounding.NAMES_MAX_TOKENS, json.readTree(seen[0].body)["max_tokens"].asInt())
+        assertEquals(VisionGrounding.MAX_TOKENS, json.readTree(seen[1].body)["max_tokens"].asInt())
+    }
+
+    @Test
+    fun `a box named two ways for the same thing is kept once for a kind`() {
+        val fornax = answeringChats(
+            """["carrot"]""",
+            """[{"bbox_2d": [100, 200, 300, 400], "label": "carrot"}, {"bbox_2d": [100, 200, 300, 400], "label": "carrots"}]""",
+        )
+
+        val found = fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)), kind = "foods"))
+
+        assertEquals(listOf("carrot"), found.map { it.label })
+    }
+
+    @Test
+    fun `a photo stored on its side is sent the way up it is shown, so the boxes are on that`() {
+        val fornax = answeringChats("[]")
+        val turned = Media(checkNotNull(javaClass.getResource("/table-turned.jpg")).readBytes(), Media.JPEG)
+
+        fornax.detectObjects(DetectionRequest(turned, lookFor = listOf("apple")))
+
+        val url = json.readTree(seen.single().body)["messages"][0]["content"][0]["image_url"]["url"].asString()
+        assertTrue(url.startsWith("data:image/jpeg;base64,"), url.take(40))
+        val sent = ImageIO.read(ByteArrayInputStream(Base64.getDecoder().decode(url.substringAfter(','))))
+        val stored = ImageIO.read(ByteArrayInputStream(turned.bytes))
+        assertEquals(stored.height to stored.width, sent.width to sent.height, "turned a quarter, as its EXIF says")
+    }
+
+    @Test
+    fun `when the model sees nothing of the kind, it isn't asked for boxes`() {
+        val fornax = answeringChats("[]")
+
+        assertEquals(emptyList(), fornax.detectObjects(DetectionRequest(Media.png(byteArrayOf(1)), kind = "foods")))
+        assertEquals(1, seen.size)
     }
 
     @Test

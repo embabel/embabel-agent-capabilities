@@ -26,6 +26,8 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.awt.Color
+import java.io.ByteArrayInputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -33,6 +35,8 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -67,7 +71,7 @@ class MealControllerTest {
         assertEquals("skipped", finalSteps.getValue("transcribeRequest")["state"].asString())
         for (step in listOf("findIngredients", "pickTips", "planRecipe", "drawDish", "readAloud"))
             assertEquals("done", finalSteps.getValue(step)["state"].asString(), "$step: ${finalSteps[step]}")
-        assertEquals("Ingredients found by qwen3-vl-4b, on the agent's own GPU", finalSteps.getValue("findIngredients")["note"].asString())
+        assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", finalSteps.getValue("findIngredients")["note"].asString())
         assertEquals("Recipe written by stub-chat, ${Models.ON_THE_AGENTS_GPU}", finalSteps.getValue("planRecipe")["note"].asString())
 
         val meal = events.last().also { assertEquals("meal", it.name) }.json
@@ -80,6 +84,24 @@ class MealControllerTest {
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
         assertEquals(StubFornax.WALTER_INTRO, meal["audio"]["intro"].asString())   // Walter, as the app's settings have it
         assertEquals("image/png", client.media(meal["photoId"].asString()))
+    }
+
+    @Test
+    fun `a phone photo stored on its side is turned the way up it is shown, before anything else sees it`() {
+        val turned = checkNotNull(javaClass.getResource("/fridge-turned.jpg")).readBytes()
+        val plain = ImageIO.read(checkNotNull(javaClass.getResource("/fridge.jpg")))
+
+        val meal = client.events(client.start(photo = turned to "image/jpeg", request = "Soup")).last().json
+
+        val served = ImageIO.read(ByteArrayInputStream(client.mediaBytes(meal["photoId"].asString())))
+        assertEquals(plain.width to plain.height, served.width to served.height)
+        for ((x, y) in listOf(100 to 100, 900 to 100, 100 to 600, 900 to 600, 730 to 560)) {
+            val want = Color(plain.getRGB(x, y))
+            val got = Color(served.getRGB(x, y))
+            assertTrue(abs(want.red - got.red) + abs(want.green - got.green) + abs(want.blue - got.blue) < 60, "at ($x, $y): $want, served $got")
+        }
+        val marked = ImageIO.read(ByteArrayInputStream(client.mediaBytes(meal["ingredients"]["markedPhotoId"].asString())))
+        assertEquals(plain.width to plain.height, marked.width to marked.height, "the boxes are drawn on the upright photo")
     }
 
     @Test

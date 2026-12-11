@@ -29,6 +29,15 @@ class Media(bytes: ByteArray, val mimeType: String) {
 
     val size: Int get() = content.size
 
+    /**
+     * This picture with its pixels the way up it is shown, for a JPEG whose EXIF says to turn it (as a phone camera's
+     * often does): turned, and saved again as a JPEG without its EXIF. Anything else, this itself.
+     *
+     * A model reads the stored pixels and ignores the EXIF, so boxes it finds in a turned photo land in the wrong place
+     * on the photo as a browser or phone shows it. Turn the picture first, and use the turned one for everything after.
+     */
+    fun upright(): Media = Orientation.upright(this)
+
     override fun equals(other: Any?) =
         other is Media && other.mimeType == mimeType && other.content.contentEquals(content)
 

@@ -55,7 +55,7 @@ import java.util.function.Supplier
  * OpenAI-compatible routes (`/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`) and its
  * `/v1/rerank`, in the shape llama-server, Jina and Cohere use, and reads `GET /v1/models` for what each model can do
  * and whether it is loaded. Objects are found by a vision model on `/v1/chat/completions`, asked for labelled boxes
- * ([VisionGrounding]).
+ * ([VisionGrounding]), after being asked what it sees when the request names a kind of thing.
  *
  * A model that can't run now (409 `model_not_loaded` on a server started with `--load explicit`, or 409
  * `insufficient_memory`) is a [CapabilityUnavailableException]. Any other error answer is a [FornaxException].
@@ -156,22 +156,47 @@ class FornaxCapabilities(
             .sortedByDescending { it.score }
     }
 
+    /**
+     * Asks the vision model for labelled boxes. For a [DetectionRequest.kind], it first asks the model which things of
+     * that kind it sees, then for boxes round only those, and keeps only boxes labelled with one of their names, each
+     * labelled with that name as the model first gave it: two calls, and none for boxes when the model sees nothing of
+     * the kind.
+     *
+     * A photo whose EXIF says to turn it is turned first ([Media.upright]), since the model reads only the stored
+     * pixels: the boxes are then on the photo as it is shown.
+     */
     override fun detectObjects(request: DetectionRequest): List<DetectedObject> {
+        val turned = request.image.upright()
+        return if (turned === request.image) detect(request) else detect(request.copy(image = turned))
+    }
+
+    private fun detect(request: DetectionRequest): List<DetectedObject> {
+        val kind = request.kind ?: return boxes(request, request.lookFor)
+        val seen = VisionGrounding.names(look(request, VisionGrounding.namesPrompt(kind), VisionGrounding.NAMES_MAX_TOKENS), json)
+        if (seen.isEmpty()) return emptyList()
+        return boxes(request, seen).mapNotNull { found -> VisionGrounding.nameOf(found.label, seen)?.let { found.copy(label = it) } }
+            .distinct() // `carrot` and `carrots` in one place are now the same label
+    }
+
+    private fun boxes(request: DetectionRequest, lookFor: List<String>) =
+        VisionGrounding.objects(look(request, VisionGrounding.prompt(lookFor), VisionGrounding.MAX_TOKENS), json)
+
+    /** The vision model's answer to [question] about the request's picture. */
+    private fun look(request: DetectionRequest, question: String, maxTokens: Int): String {
         val picture = "data:${request.image.mimeType};base64," + Base64.getEncoder().encodeToString(request.image.bytes)
         val body = json.createObjectNode().apply {
             request.model?.let { put("model", it) }
             put("temperature", 0)
-            put("max_tokens", VisionGrounding.MAX_TOKENS)
+            put("max_tokens", maxTokens)
             putArray("messages").addObject().apply {
                 put("role", "user")
                 putArray("content").apply {
                     addObject().put("type", "image_url").putObject("image_url").put("url", picture)
-                    addObject().put("type", "text").put("text", VisionGrounding.prompt(request.lookFor))
+                    addObject().put("type", "text").put("text", question)
                 }
             }
         }
-        val answer = send(post("v1/chat/completions", body)).path("choices").path(0).path("message").path("content")
-        return VisionGrounding.objects(answer.textOrNull().orEmpty(), json)
+        return send(post("v1/chat/completions", body)).path("choices").path(0).path("message").path("content").textOrNull().orEmpty()
     }
 
     override fun toString() = "FornaxCapabilities($base)"
