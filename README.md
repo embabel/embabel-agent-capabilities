@@ -1,3 +1,5 @@
+<img src="docs/banner.jpg" alt="Embabel Agent Capabilities: Embabel + Fornax4j" width="100%">
+
 # Embabel Agent Capabilities
 
 Models do more than chat and embed. This library gives [Embabel](https://github.com/embabel/embabel-agent) agents
@@ -116,6 +118,10 @@ Fornax4j server (0.3.13 or later), start one with the models they use and give i
 fornax server -m flux2-klein -m kokoro -m whisper-base.en -m qwen3-vl-4b   # plus a reranker for its test
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify     # FORNAX_API_KEY too, if the server has a key
 ```
+
+## Credits
+
+Banner background made with OpenAI gpt-image.
 
 ## License
 
