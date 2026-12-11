@@ -219,6 +219,23 @@ class FridgeToTableAgentTest {
     }
 
     @Test
+    fun `as Walter, with no speech model, the chat model isn't asked, and one that can't run leaves no intro`() {
+        val missing = FakeOperationContext()
+
+        val none = agent(StubFornax(models = StubFornax.DEFAULT_MODELS - "kokoro"), speaking = walter).readAloud(omelette, eggsAndSpinach, missing)
+
+        assertFalse(none.ran)
+        assertNull(none.intro)
+        assertTrue(missing.llmInvocations.isEmpty())
+        val loading = FakeOperationContext()
+        loading.expectResponse(walterSays)
+
+        val notLoaded = agent(StubFornax(notLoaded = setOf("/v1/audio/speech")), speaking = walter).readAloud(omelette, eggsAndSpinach, loading)
+
+        assertEquals(RecipeAudio(null, "Not read aloud: kokoro can't run now (model_not_loaded)", ran = false), notLoaded)
+    }
+
+    @Test
     fun `a model that isn't loaded makes only its own step say so`() {
         val agent = agent(StubFornax(notLoaded = setOf("/v1/images/generations")))
 
