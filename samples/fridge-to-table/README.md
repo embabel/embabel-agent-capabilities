@@ -1,7 +1,7 @@
 # Fridge to Table
 
 Take a photo of your fridge and say or type what you'd like. Fridge to Table finds the ingredients, plans a recipe,
-draws the dish and reads the recipe aloud. One [Embabel](https://github.com/embabel/embabel-agent) agent does it, using
+reads it aloud and draws the dish. One [Embabel](https://github.com/embabel/embabel-agent) agent does it, using
 every capability in this library.
 
 ![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.jpg)
@@ -17,14 +17,18 @@ action per step. Embabel plans their order from what each one takes and makes.
 | `findIngredients`: find the foods and drinks in the photo, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
-| `drawDish`: draw the finished dish | `ImageGeneration` | `flux2-klein` |
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
+| `drawDish`: draw the finished dish | `ImageGeneration` | `z-image-turbo` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
 names the model that did it, and where it ran: "3 ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
 the agent runs on, not the phone; a Fornax4j server at any other address reads "on" that host's name), or for a hosted
 chat model, "hosted by" the provider Embabel is configured with. If a model is missing or can't run, only its own
 step says so and the rest carry on. Without an image model, for example, the recipe still comes, just with no picture.
+
+The picture is the slowest step, so it comes last: `drawDish` takes the meal (everything else the run made), so
+Embabel plans it after the recipe is read aloud. The page shows the meal as soon as it is ready, with a card for the
+picture that fills in when the picture comes. A picture that fails says why in that card, and the meal stands.
 
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
@@ -44,11 +48,11 @@ The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.
 Every model except the chat model runs on a [Fornax4j](https://fornax4j.org) server:
 
 ```sh
-fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein \
+fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo \
     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
 ```
 
-Fornax4j downloads the models the first time, about 17 GB in all, most of it `flux2-klein`. The sample looks for the
+Fornax4j downloads the models the first time, about 25 GB in all, most of it `z-image-turbo` (about 21 GB). The sample looks for the
 server at `http://127.0.0.1:54154`. Set `FORNAX_URL` (and `FORNAX_API_KEY`, if the server has a key) to use another.
 
 ## Run it
@@ -88,9 +92,18 @@ Each step's model is set in [`application.yml`](src/main/resources/application.y
 step with no model set uses the readiest model on the server that can do it (the `CapabilityRegistry` picks it). The
 reranker is picked this way.
 
-The dish's picture is drawn at `fridge-to-table.dish.size` (768, for 768×768) with `fridge-to-table.dish.steps`
-sampling steps (12, as Fornax4j Studio uses for `flux2-klein`). The steps are most of what the picture costs: fewer
-are faster and rougher. Leave `steps` empty for the model's own default, which is slower.
+The dish's picture is drawn by `z-image-turbo`, a distilled model, at `fridge-to-table.dish.size` (512, for 512×512)
+with `fridge-to-table.dish.steps` sampling steps (8) and a guidance scale of `fridge-to-table.dish.cfg-scale` (1), as
+the model is made for. On one test machine that takes about 32 s once the model is loaded, and about 106 s with its
+first load. The steps are most of what a picture costs: fewer are faster and rougher.
+
+`flux2-klein` draws a richer picture, more slowly (about 150 s at 768×768, 12 steps and a guidance scale of 4, its
+own, on the same machine). Add it
+to the server (`-m flux2-klein`; it shares its text encoder with `z-image-turbo`), and start the sample with:
+
+```sh
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar --fridge-to-table.models.image=flux2-klein --fridge-to-table.dish.size=768 --fridge-to-table.dish.steps=12 --fridge-to-table.dish.cfg-scale=4
+```
 
 ### Who reads it aloud
 
@@ -108,8 +121,10 @@ The page uses an HTTP API, which any other client can use too:
 - `POST /api/runs` starts a run. It takes multipart form data: a `photo` (PNG, JPEG, GIF or BMP), and either a `voice`
   note (a WAV) or a typed `request`. It answers `{"id": "..."}` at once.
 - `GET /api/runs/{id}/events` streams the run as server-sent events. Each `step` event gives a step's state (`waiting`,
-  `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A final `meal` event carries
-  everything the run made, and a `failed` event says why a run stopped.
+  `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A `meal` event carries
+  everything the run made but the dish's picture, as soon as it is ready. A `picture` event (its `id` and `note`)
+  follows once the dish is drawn, or a `pictureFailed` event (a `message`) if it couldn't be; either ends the stream,
+  and the meal stands. A `failed` event says why a run stopped before its meal.
 - `GET /api/media/{id}` serves a picture or a recording the run saved.
 - `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0-SNAPSHOT"}`. The
   Android app calls it to test a server address.
@@ -153,7 +168,7 @@ The live test runs the whole flow, with the photo and voice note below, against 
 the chat model too:
 
 ```sh
-fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein -m qwen3-4b \
+fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qwen3-4b \
     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
 ```

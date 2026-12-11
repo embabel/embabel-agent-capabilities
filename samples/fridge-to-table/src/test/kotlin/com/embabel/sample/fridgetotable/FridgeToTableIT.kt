@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
  * meal out. Every model is on the server, the chat model too (the `local` profile; `CHAT_MODEL`, default `qwen3-4b`):
  *
  * ```
- * fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein -m qwen3-4b \
+ * fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qwen3-4b \
  *     -m ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf
  * FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
  * ```
@@ -51,11 +51,11 @@ class FridgeToTableIT {
         val events = client.events(client.start(photo to "image/jpeg", voice = voice to "audio/wav"))
 
         val last = events.last()
-        assertEquals("meal", last.name, "the run ended with ${last.json}")
+        assertEquals("picture", last.name, "the run ended with ${last.json}")
         val steps = events.filter { it.name == "step" }.associate { it.json["step"].asString() to it.json }
         for (step in Step.entries) assertEquals("done", steps.getValue(step.action)["state"].asString(), "${step.action}: ${steps[step.action]}")
 
-        val meal = last.json
+        val meal = events.single { it.name == "meal" }.json
         assertTrue("vegetarian" in meal["request"]["text"].asString().lowercase(), "heard ${meal["request"]}")
         val labels = meal["ingredients"]["found"].values().map { it["label"].asString() }
         for (expected in listOf("egg", "tomato", "lemon")) assertTrue(labels.any { it.contains(expected) }, "found $labels")
@@ -63,9 +63,10 @@ class FridgeToTableIT {
         val recipe = meal["recipe"]["recipe"]
         assertTrue(recipe["title"].asString().isNotBlank() && recipe["steps"].size() > 0, "wrote $recipe")
         assertEquals("image/png", client.media(meal["ingredients"]["markedPhotoId"].asString()))
-        assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
+        assertEquals("image/png", client.media(last.json["id"].asString()))
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
         println(events.filter { it.name == "step" && it.json["state"].asString() == "done" }.joinToString("\n") { it.json["note"].asString() })
         println(meal)
+        println(last.json)
     }
 }

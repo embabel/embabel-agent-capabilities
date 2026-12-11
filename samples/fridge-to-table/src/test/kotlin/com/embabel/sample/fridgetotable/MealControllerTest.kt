@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -58,8 +59,8 @@ class MealControllerTest {
     lateinit var dish: DishSettings
 
     @Test
-    fun `the dish's picture is set in application yml, 768x768 at 12 steps`() {
-        assertEquals(DishSettings(size = 768, steps = 12), dish)
+    fun `the dish's picture is set in application yml, 512x512 at 8 steps and a guidance scale of 1`() {
+        assertEquals(DishSettings(size = 512, steps = 8, cfgScale = 1.0), dish)
     }
 
     @Test
@@ -74,13 +75,16 @@ class MealControllerTest {
         assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", finalSteps.getValue("findIngredients")["note"].asString())
         assertEquals("Recipe written by stub-chat, ${Models.ON_THE_AGENTS_GPU}", finalSteps.getValue("planRecipe")["note"].asString())
 
-        val meal = events.last().also { assertEquals("meal", it.name) }.json
+        val meal = events.single { it.name == "meal" }.json
         assertEquals("Something quick", meal["request"]["text"].asString())
         assertEquals("Typed", meal["request"]["note"].asString())
         assertEquals("Typed, so there was nothing to write down", finalSteps.getValue("transcribeRequest")["note"].asString())
         assertEquals("Spinach and cheddar omelette", meal["recipe"]["recipe"]["title"].asString())
         assertEquals(2, meal["ingredients"]["found"].size())
-        assertEquals("image/png", client.media(meal["picture"]["id"].asString()))
+        assertFalse(meal.has("picture"), "$meal")
+        val picture = events.last().also { assertEquals("picture", it.name) }.json
+        assertEquals("image/png", client.media(picture["id"].asString()))
+        assertEquals("Dish drawn by z-image-turbo, ${Models.ON_THE_AGENTS_GPU}", picture["note"].asString())
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
         assertEquals(StubFornax.WALTER_INTRO, meal["audio"]["intro"].asString())   // Walter, as the app's settings have it
         assertEquals("image/png", client.media(meal["photoId"].asString()))
@@ -111,7 +115,37 @@ class MealControllerTest {
 
         val transcribed = events.filter { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.map { it.json["state"].asString() }
         assertEquals(listOf("waiting", "running", "done"), transcribed)
-        assertEquals(StubFornax.HEARD, events.last().json["request"]["text"].asString())
+        assertEquals(StubFornax.HEARD, events.single { it.name == "meal" }.json["request"]["text"].asString())
+    }
+
+    @Test
+    fun `the meal is sent as soon as it is read aloud, before the dish is drawn, and the picture follows`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", request = "Soup")
+        val events = client.events(run)
+
+        val meal = events.indexOfFirst { it.name == "meal" }
+        fun step(step: String, state: String) = events.indexOfFirst { it.name == "step" && it.json["step"].asString() == step && it.json["state"].asString() == state }
+        assertTrue(step("readAloud", "done") in 0 until meal, "$events")
+        assertTrue(step("drawDish", "running") > meal, "the dish is drawn after the meal is sent: $events")
+        assertEquals(listOf("meal", "picture"), events.map { it.name }.filter { it != "step" })
+    }
+
+    @Test
+    fun `a picture that fails says so in its own event, and the meal stands`() {
+        fornax.failing += "/v1/images/generations"
+        try {
+            val events = client.events(client.start(photo = StubFornax.PICTURE to "image/png", request = "Soup"))
+
+            assertEquals(listOf("meal", "pictureFailed"), events.map { it.name }.filter { it != "step" })
+            val meal = events.single { it.name == "meal" }.json
+            assertEquals("Spinach and cheddar omelette", meal["recipe"]["recipe"]["title"].asString())
+            assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
+            assertEquals("No picture: The model failed", events.last().json["message"].asString())
+            val drawn = events.last { it.name == "step" && it.json["step"].asString() == "drawDish" }.json
+            assertEquals("unavailable", drawn["state"].asString())
+        } finally {
+            fornax.failing.clear()
+        }
     }
 
     @Test
@@ -153,7 +187,7 @@ class MealControllerTest {
         val events = client.events(run)
 
         assertEquals("skipped", events.last { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.json["state"].asString())
-        assertEquals("Soup", events.last().json["request"]["text"].asString())
+        assertEquals("Soup", events.single { it.name == "meal" }.json["request"]["text"].asString())
     }
 
     @Test
@@ -165,7 +199,7 @@ class MealControllerTest {
             val transcribe = events.last { it.name == "step" && it.json["step"].asString() == "transcribeRequest" }.json
             assertEquals("skipped", transcribe["state"].asString())
             assertEquals("Nothing asked, so planning from the fridge alone", transcribe["note"].asString(), "request: $request")
-            val meal = events.last().also { assertEquals("meal", it.name) }.json
+            val meal = events.single { it.name == "meal" }.json
             assertEquals("", meal["request"]["text"].asString())
             assertEquals("None", meal["request"]["note"].asString(), "request: $request")
         }
@@ -183,7 +217,7 @@ class MealControllerTest {
         val waiting = client.events(run).filter { it.name == "step" && it.json["state"].asString() == "waiting" }
 
         assertEquals(
-            listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "flux2-klein", "kokoro"),
+            listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "z-image-turbo", "kokoro"),
             waiting.map { it.json["model"].asString().substringBefore(',') },
         )
         assertTrue(waiting.first().json["model"].asString().endsWith(", on the agent's own GPU"))

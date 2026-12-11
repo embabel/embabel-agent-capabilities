@@ -33,11 +33,13 @@ import com.embabel.agent.capabilities.SpeechRequest
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
+import org.slf4j.LoggerFactory
 
 /**
- * From a photo of the fridge and a request to a recipe, a picture of the dish, and the recipe read aloud.
+ * From a photo of the fridge and a request to a recipe, the recipe read aloud, and a picture of the dish.
  *
- * Each action uses one capability, and Embabel plans the order from what each takes and makes. A model that is
+ * Each action uses one capability, and Embabel plans the order from what each takes and makes. The picture, the
+ * slowest step, takes the [Meal] (everything else), so it is drawn last and the meal can be shown while it is. A model that is
  * missing or can't run makes only its own step say so: the others carry on with what they have.
  */
 @Agent(description = "Plan a meal from a photo of the fridge and a request, typed or spoken")
@@ -53,6 +55,8 @@ class FridgeToTableAgent(
     private val dish: DishSettings,
     private val speaking: SpeechChoices,
 ) {
+
+    private val logger = LoggerFactory.getLogger(FridgeToTableAgent::class.java)
 
     /** A spoken request becomes text. A typed one is already a [Request], so this doesn't run. */
     @Action
@@ -110,17 +114,22 @@ class FridgeToTableAgent(
         return PlannedRecipe(recipe, "Recipe written by ${chat.named}")
     }
 
-    /** A picture of the finished dish. */
+    /**
+     * A picture of the finished dish. It is drawn for the [meal], after it, so that the recipe and its reading are
+     * never kept waiting for the picture. A picture that fails, for whatever reason, says why and fails nothing else.
+     */
     @Action
-    fun drawDish(planned: PlannedRecipe): DishPicture = using(
-        Step.DRAW,
-        unavailable = { DishPicture(null, "No picture: $it", ran = false) },
-    ) { model, named ->
-        val recipe = planned.recipe
-        val prompt = "${recipe.title}, made with ${recipe.ingredients.take(6).joinToString(", ")}, freshly plated on a " +
-            "simple dish on a wooden kitchen table, soft daylight, appetising food photography"
-        val picture = images.generateImages(ImageRequest(prompt, model, width = dish.size, height = dish.size, steps = dish.steps)).first()
-        DishPicture(store.save(picture).id, "Dish drawn by $named")
+    fun drawDish(meal: Meal): DishPicture = try {
+        using(Step.DRAW, unavailable = { DishPicture(null, "No picture: $it", ran = false) }) { model, named ->
+            val recipe = meal.recipe.recipe
+            val prompt = "${recipe.title}, made with ${recipe.ingredients.take(6).joinToString(", ")}, freshly plated on a " +
+                "simple dish on a wooden kitchen table, soft daylight, appetising food photography"
+            val request = ImageRequest(prompt, model, width = dish.size, height = dish.size, steps = dish.steps, cfgScale = dish.cfgScale)
+            DishPicture(store.save(images.generateImages(request).first()).id, "Dish drawn by $named")
+        }
+    } catch (e: Exception) {
+        logger.warn("The dish's picture failed", e)
+        DishPicture(null, "No picture: ${e.message ?: e.javaClass.simpleName}", ran = false)
     }
 
     /**
@@ -159,17 +168,20 @@ class FridgeToTableAgent(
         else -> "In their fridge: ${ingredients.names.joinToString(", ")}."
     }
 
-    @AchievesGoal(description = "A meal is planned, drawn and read aloud")
+    /** The meal, ready to show: everything but the picture, which is drawn after it. */
     @Action
-    fun serve(
+    fun plate(
         photo: FridgePhoto,
         request: Request,
         ingredients: Ingredients,
         tips: Tips,
         recipe: PlannedRecipe,
-        picture: DishPicture,
         audio: RecipeAudio,
-    ) = Meal(photo.id, request, ingredients, tips, recipe, picture, audio)
+    ) = Meal(photo.id, request, ingredients, tips, recipe, audio)
+
+    @AchievesGoal(description = "A meal is planned, read aloud and drawn")
+    @Action
+    fun serve(meal: Meal, picture: DishPicture) = ServedMeal(meal, picture)
 
     /**
      * Runs [run] with the step's model (its id and its name for the page), or answers [unavailable] with the reason

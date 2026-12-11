@@ -29,14 +29,16 @@ fridge-to-table:
     chat: ${embabel.models.default-llm}
     detection: qwen3-vl-4b
     transcription: whisper-base.en
-    image: flux2-klein
+    image: z-image-turbo
     speech: kokoro
 
-  # The dish's picture: its size, and the image model's sampling steps (the main cost; empty for the model's
-  # own default). 12 is what Fornax4j Studio uses for flux2-klein.
+  # The dish's picture: its size, and the image model's sampling steps (the main cost) and guidance scale.
+  # z-image-turbo is made for 8 steps at a scale of 1. For flux2-klein instead: image: flux2-klein above, and size 768,
+  # steps 12, cfg-scale 4.
   dish:
-    size: 768
-    steps: 12
+    size: 512
+    steps: 8
+    cfg-scale: 1
 
   # Who reads the recipe aloud: walter, a laid-back cook who says it his own way (the chat model writes his words,
   # and the page shows his first line), or plain, the recipe as written, in the speech model's default voice.

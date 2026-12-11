@@ -48,12 +48,12 @@ describe('followRun', () => {
 
   const follow = () => {
     vi.stubGlobal('EventSource', FakeEventSource)
-    const handlers = { onStep: vi.fn(), onMeal: vi.fn(), onFailed: vi.fn() }
+    const handlers = { onStep: vi.fn(), onMeal: vi.fn(), onPicture: vi.fn(), onPictureFailed: vi.fn(), onFailed: vi.fn() }
     followRun('run-1', handlers)
     return { handlers, events: FakeEventSource.latest }
   }
 
-  it('passes on each step, then the meal, and stops following', () => {
+  it('passes on each step, then the meal, then its picture, and stops following', () => {
     const { handlers, events } = follow()
 
     events.emit('step', { step: 'findIngredients', state: 'done' })
@@ -62,7 +62,33 @@ describe('followRun', () => {
     expect(events.url).toBe('api/runs/run-1/events')
     expect(handlers.onStep).toHaveBeenCalledWith({ step: 'findIngredients', state: 'done' })
     expect(handlers.onMeal).toHaveBeenCalledWith({ photoId: 'photo.png' })
+    expect(events.readyState).not.toBe(FakeEventSource.CLOSED)
+
+    events.emit('picture', { id: 'dish.png', note: 'Drawn' })
+
+    expect(handlers.onPicture).toHaveBeenCalledWith({ id: 'dish.png', note: 'Drawn' })
     expect(events.readyState).toBe(FakeEventSource.CLOSED)
+  })
+
+  it('passes on a failed picture after the meal, and stops following', () => {
+    const { handlers, events } = follow()
+
+    events.emit('meal', { photoId: 'photo.png' })
+    events.emit('pictureFailed', { message: 'No picture: it broke' })
+
+    expect(handlers.onPictureFailed).toHaveBeenCalledWith({ message: 'No picture: it broke' })
+    expect(handlers.onFailed).not.toHaveBeenCalled()
+    expect(events.readyState).toBe(FakeEventSource.CLOSED)
+  })
+
+  it('once the meal is shown, losing the run loses only the picture', () => {
+    const { handlers, events } = follow()
+
+    events.emit('meal', { photoId: 'photo.png' })
+    events.fail(FakeEventSource.CLOSED)
+
+    expect(handlers.onPictureFailed).toHaveBeenCalledWith({ message: expect.stringContaining('lost track of this run') })
+    expect(handlers.onFailed).not.toHaveBeenCalled()
   })
 
   it('waits while the browser reconnects', () => {

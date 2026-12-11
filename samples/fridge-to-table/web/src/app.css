@@ -96,6 +96,20 @@ ion-textarea.request { --placeholder-font-style: italic; --placeholder-color: va
 ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 
 .preview, .dish { display: block; width: 100%; border-radius: 8px; }
+/* Where the dish's picture goes, while it is drawn: a square, as the picture is, so nothing moves when it comes */
+.dish-drawing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: rgba(var(--ion-color-medium-rgb, 146, 148, 156), 0.12);
+  color: var(--ion-color-medium);
+}
+.dish-drawing p { margin: 0; }
+.dish-drawing ion-spinner { width: 40px; height: 40px; }
 .intro { font-style: italic; color: var(--ion-color-primary); }
 .preview { max-width: calc(100% - 32px); margin: 0 16px 12px; }
 

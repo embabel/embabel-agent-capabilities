@@ -46,7 +46,7 @@ class FridgeToTableAgentTest {
 
     /** As the app's own settings: every model named but the reranker, which the server picks. */
     private val choices = ModelChoices(
-        chat = "a-hosted-model", detection = "qwen3-vl-4b", transcription = "whisper-base.en", image = "flux2-klein", speech = "kokoro",
+        chat = "a-hosted-model", detection = "qwen3-vl-4b", transcription = "whisper-base.en", image = "z-image-turbo", speech = "kokoro",
     )
 
     private val store by lazy { DirectoryMediaStore(media) }
@@ -72,6 +72,12 @@ class FridgeToTableAgentTest {
     private val omelette = PlannedRecipe(
         Recipe("Spinach omelette", listOf("3 eggs", "spinach"), listOf("Beat the eggs.", "Cook them with the spinach."), 15),
         "Recipe written by a-hosted-model",
+    )
+
+    /** The meal the dish is drawn for: the [omelette], read aloud. */
+    private fun mealOf(planned: PlannedRecipe) = Meal(
+        "photo.png", Request("Something quick", "Typed"), eggsAndSpinach, Tips(emptyList(), "No tips", ran = false), planned,
+        RecipeAudio("recipe.wav", "Read aloud"),
     )
 
     @Test
@@ -130,25 +136,36 @@ class FridgeToTableAgentTest {
     }
 
     @Test
-    fun `the dish is drawn at the set size and sampling steps, by default 768x768 at 12 steps`() {
-        agent().drawDish(omelette)
+    fun `the dish is drawn at the set size, sampling steps and guidance, by default 512x512 at 8 steps and a scale of 1`() {
+        agent().drawDish(mealOf(omelette))
         val drawn = jacksonObjectMapper().readTree(fornax.bodies.getValue("/v1/images/generations"))
-        assertEquals("768x768", drawn["size"].asString())
-        assertEquals(12, drawn["steps"].asInt())
+        assertEquals("512x512", drawn["size"].asString())
+        assertEquals(8, drawn["steps"].asInt())
+        assertEquals(1.0, drawn["cfg_scale"].asDouble())
 
-        agent(dish = DishSettings(size = 512, steps = null)).drawDish(omelette)
+        agent(dish = DishSettings(size = 768, steps = null, cfgScale = null)).drawDish(mealOf(omelette))
         val drawnByDefault = jacksonObjectMapper().readTree(fornax.bodies.getValue("/v1/images/generations"))
-        assertEquals("512x512", drawnByDefault["size"].asString())
+        assertEquals("768x768", drawnByDefault["size"].asString())
         assertFalse(drawnByDefault.has("steps"), drawnByDefault.toString())
+        assertFalse(drawnByDefault.has("cfg_scale"), drawnByDefault.toString())
     }
 
     @Test
     fun `the dish is drawn and saved`() {
-        val picture = agent().drawDish(omelette)
+        val picture = agent().drawDish(mealOf(omelette))
 
-        assertEquals("Dish drawn by flux2-klein, on the agent's own GPU", picture.note)
+        assertEquals("Dish drawn by z-image-turbo, on the agent's own GPU", picture.note)
         assertEquals(Media.png(StubFornax.PICTURE), store.load(assertNotNull(picture.id)))
         assertTrue("Spinach omelette, made with 3 eggs, spinach" in fornax.bodies.getValue("/v1/images/generations"))
+    }
+
+    @Test
+    fun `a picture that fails says why, and doesn't stop the run`() {
+        val server = StubFornax().also { it.failing += "/v1/images/generations" }
+
+        val picture = agent(server).drawDish(mealOf(omelette))
+
+        assertEquals(DishPicture(null, "No picture: The model failed", ran = false), picture)
     }
 
     @Test
@@ -277,12 +294,12 @@ class FridgeToTableAgentTest {
     fun `a model that isn't loaded makes only its own step say so`() {
         val agent = agent(StubFornax(notLoaded = setOf("/v1/images/generations")))
 
-        val picture = agent.drawDish(omelette)
+        val picture = agent.drawDish(mealOf(omelette))
         val audio = agent.readAloud(omelette, eggsAndSpinach, FakeOperationContext())
 
         assertNull(picture.id)
         assertFalse(picture.ran)
-        assertEquals("No picture: flux2-klein can't run now (model_not_loaded)", picture.note)
+        assertEquals("No picture: z-image-turbo can't run now (model_not_loaded)", picture.note)
         assertTrue(audio.ran)
     }
 
@@ -428,14 +445,24 @@ class FridgeToTableAgentTest {
     }
 
     @Test
-    fun `the meal is everything the steps made`() {
+    fun `the meal is everything the steps made but the picture, and the goal is the meal with its picture`() {
         val request = Request("Something quick", "Typed")
         val tips = Tips(emptyList(), "No tips", ran = false)
         val picture = DishPicture("dish.png", "Dish drawn")
         val audio = RecipeAudio("recipe.wav", "Read aloud")
 
-        val meal = agent().serve(photo, request, eggsAndSpinach, tips, omelette, picture, audio)
+        val meal = agent().plate(photo, request, eggsAndSpinach, tips, omelette, audio)
 
-        assertEquals(Meal("photo.png", request, eggsAndSpinach, tips, omelette, picture, audio), meal)
+        assertEquals(Meal("photo.png", request, eggsAndSpinach, tips, omelette, audio), meal)
+        assertEquals(ServedMeal(meal, picture), agent().serve(meal, picture))
+    }
+
+    @Test
+    fun `the picture is drawn after the meal, and reading aloud doesn't wait for it`() {
+        val actions = FridgeToTableAgent::class.java.methods.associateBy { it.name }
+
+        assertEquals(listOf(Meal::class.java), actions.getValue("drawDish").parameterTypes.toList())
+        assertFalse(DishPicture::class.java in actions.getValue("readAloud").parameterTypes)
+        assertFalse(DishPicture::class.java in actions.getValue("plate").parameterTypes)
     }
 }

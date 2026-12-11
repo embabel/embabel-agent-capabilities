@@ -36,7 +36,7 @@ const photograph = (container) => act(async () => fireEvent.change(container.que
 }))
 const press = (container, text) => act(async () => fireEvent.click([...container.querySelectorAll('ion-button')].find((each) => each.textContent.includes(text))))
 
-/** An API that starts a run and sends the meal at once; the forms posted are kept. */
+/** An API that starts a run and sends the meal and its picture at once; the forms posted are kept. */
 function api() {
   const posted = []
   vi.stubGlobal('fetch', vi.fn(async (url, { body }) => {
@@ -49,11 +49,13 @@ function api() {
     ingredients: { found: [], note: 'Found' },
     recipe: { recipe: { title: 'Soup', minutes: 10, ingredients: ['water'], steps: ['Boil'] }, note: 'Written' },
     tips: { chosen: [] },
-    picture: { id: null, note: 'Not drawn' },
     audio: { id: null, note: 'Not read' },
   }
   vi.stubGlobal('EventSource', class {
-    addEventListener(name, handler) { if (name === 'meal') setTimeout(() => handler({ data: JSON.stringify(meal) })) }
+    addEventListener(name, handler) {
+      if (name === 'meal') setTimeout(() => handler({ data: JSON.stringify(meal) }))
+      if (name === 'picture') setTimeout(() => handler({ data: JSON.stringify({ id: null, note: 'Not drawn' }) }))
+    }
     close() {}
   })
   return posted

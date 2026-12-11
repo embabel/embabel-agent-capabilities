@@ -106,13 +106,18 @@ data class RecipeAudio(
     val intro: String? = null,
 ) : StepOutcome
 
-/** Everything the agent made: the goal. */
+/**
+ * The meal: everything the agent made but the dish's picture. It is sent to the page as soon as it is ready, and the
+ * picture is drawn after it, so that nobody waits for the picture to read the recipe.
+ */
 data class Meal(
     val photoId: String,
     val request: Request,
     val ingredients: Ingredients,
     val tips: Tips,
     val recipe: PlannedRecipe,
-    val picture: DishPicture,
     val audio: RecipeAudio,
 )
+
+/** The [meal] with its [picture]: the goal. */
+data class ServedMeal(val meal: Meal, val picture: DishPicture)

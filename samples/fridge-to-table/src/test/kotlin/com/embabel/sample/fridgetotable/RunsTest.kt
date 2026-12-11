@@ -72,12 +72,11 @@ class RunsTest {
         val page = Page().also(run::subscribe)
 
         run.step(StepEvent("findIngredients", "running", "qwen3-vl-4b"))
-        run.finished(Meal("photo.png", Request("Soup", "Typed"), Ingredients(emptyList(), null, "No ingredients"),
-            Tips(emptyList(), "No tips"), PlannedRecipe(Recipe("Soup", emptyList(), emptyList(), 10), "Recipe"),
-            DishPicture(null, "No picture"), RecipeAudio(null, "Not read aloud")))
+        run.finished(ServedMeal(soup, DishPicture("dish.png", "Dish drawn")))
 
-        assertEquals(2, page.events.size, "${page.events}")
+        assertEquals(3, page.events.size, "${page.events}")
         assertTrue("event:meal" in page.events[1], page.events[1])
+        assertTrue("event:picture" in page.events[2], page.events[2])
         assertTrue(page.completed)
         assertFalse(gone.completed, "a page that has gone isn't sent the end")
     }
@@ -95,6 +94,52 @@ class RunsTest {
         assertTrue("state=unavailable" in page.events[0], page.events[0])
         assertTrue("No picture: flux2-klein can't run now (model_not_loaded)" in page.events[0], page.events[0])
     }
+
+    @Test
+    fun `the meal is sent once, as soon as an action makes it, and the end sends only the picture`() {
+        val run = Run()
+        val page = Page().also(run::subscribe)
+        val listener = StepListener(run, mapOf("drawDish" to "z-image-turbo, on the agent's own GPU"))
+
+        listener.onProcessEvent(finished("plate", soup))
+        assertEquals(1, page.events.size, "${page.events}")
+        assertTrue("event:meal" in page.events[0] && "Soup" in page.events[0], page.events[0])
+        assertFalse(page.completed, "the picture is still to come")
+
+        run.finished(ServedMeal(soup, DishPicture("dish.png", "Dish drawn")))
+
+        assertEquals(2, page.events.size, "${page.events}")
+        assertTrue("event:picture" in page.events[1] && "dish.png" in page.events[1], page.events[1])
+        assertTrue(page.completed)
+    }
+
+    @Test
+    fun `a picture that fails, or a run that stops after the meal, ends with why there is no picture, and the meal stands`() {
+        for (end in listOf<(Run) -> Unit>({ it.finished(ServedMeal(soup, DishPicture(null, "No picture: it broke", ran = false))) }, { it.failed("No picture: it broke") })) {
+            val run = Run()
+            run.meal(soup)
+            end(run)
+
+            val page = Page().also(run::subscribe)
+
+            assertEquals(2, page.events.size, "${page.events}")
+            assertTrue("event:meal" in page.events[0], page.events[0])
+            assertTrue("event:pictureFailed" in page.events[1] && "No picture: it broke" in page.events[1], page.events[1])
+            assertTrue(page.completed)
+        }
+    }
+
+    @Test
+    fun `a run that stops before its meal has failed, and says why, or that it made none`() {
+        val page = Page().also { Run().apply { failed(null) }.subscribe(it) }
+
+        assertEquals(1, page.events.size, "${page.events}")
+        assertTrue("event:failed" in page.events[0] && "The agent stopped without a meal" in page.events[0], page.events[0])
+    }
+
+    private val soup = Meal("photo.png", Request("Soup", "Typed"), Ingredients(emptyList(), null, "No ingredients"),
+        Tips(emptyList(), "No tips"), PlannedRecipe(Recipe("Soup", emptyList(), emptyList(), 10), "Recipe"),
+        RecipeAudio(null, "Not read aloud"))
 
     /** The event Embabel sends when [action] has run and made [result]. */
     private fun finished(action: String, result: Any) =

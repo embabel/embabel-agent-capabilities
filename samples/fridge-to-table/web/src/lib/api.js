@@ -33,21 +33,32 @@ async function refusal(response) {
 }
 
 /**
- * Follows a run's events: onStep for each change of a step, then onMeal or onFailed once.
+ * Follows a run's events: onStep for each change of a step, then onMeal as soon as the meal is ready, then onPicture
+ * once the dish is drawn, or onPictureFailed (a message) if it couldn't be. A run that stops before its meal is
+ * onFailed instead.
  * A dropped connection is retried by the browser, and the app sends the run again from the start; a run the app no
- * longer knows (it restarted, say) is onFailed. Answers a function that stops following.
+ * longer knows (it restarted, say) is onFailed, or, once the meal is shown, onPictureFailed. Answers a function that
+ * stops following.
  */
-export function followRun(id, { onStep, onMeal, onFailed }) {
+export function followRun(id, { onStep, onMeal, onPicture, onPictureFailed, onFailed }) {
   const events = new EventSource(apiUrl(`api/runs/${id}/events`))
+  let served = false
   const last = (handler) => (event) => {
     events.close()
     handler(JSON.parse(event.data))
   }
   events.addEventListener('step', (event) => onStep(JSON.parse(event.data)))
-  events.addEventListener('meal', last(onMeal))
+  events.addEventListener('meal', (event) => {
+    served = true
+    onMeal(JSON.parse(event.data))
+  })
+  events.addEventListener('picture', last(onPicture))
+  events.addEventListener('pictureFailed', last(onPictureFailed))
   events.addEventListener('failed', last(onFailed))
   events.onerror = () => {
-    if (events.readyState === EventSource.CLOSED) onFailed({ message: 'The app lost track of this run. Plan the meal again.' })
+    if (events.readyState !== EventSource.CLOSED) return
+    if (served) onPictureFailed({ message: 'The app lost track of this run before the picture came.' })
+    else onFailed({ message: 'The app lost track of this run. Plan the meal again.' })
   }
   return () => events.close()
 }

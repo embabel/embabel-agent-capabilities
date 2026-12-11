@@ -57,18 +57,21 @@ data class ModelChoices(
 }
 
 /**
- * `fridge-to-table.dish.*`: how the dish's picture is drawn. The sampling steps are what the picture costs, far more
- * than its size: on a Fornax4j server, flux2-klein at 768×768 and 12 steps (what Fornax4j Studio uses for it) takes
- * about 150 s on one test machine, where 512×512 at the model's own default took about 250 s.
+ * `fridge-to-table.dish.*`: how the dish's picture is drawn. The defaults suit `z-image-turbo`, a distilled model made
+ * for 8 steps at a guidance scale of 1: on one test machine it takes about 32 s at 512×512 once loaded (about 106 s
+ * with its first load), where `flux2-klein` at 768×768 and 12 steps takes about 150 s. The sampling steps are most of
+ * what a picture costs, far more than its size.
  *
  * @property size the picture's width and height, in pixels
  * @property steps sampling steps, or null for the model's own default
+ * @property cfgScale the guidance scale, or null for the model's own
  */
 @ConfigurationProperties(prefix = "fridge-to-table.dish")
-data class DishSettings(val size: Int = 768, val steps: Int? = 12) {
+data class DishSettings(val size: Int = 512, val steps: Int? = 8, val cfgScale: Double? = 1.0) {
     init {
         require(size > 0) { "fridge-to-table.dish.size must be positive, not $size" }
         require(steps == null || steps > 0) { "fridge-to-table.dish.steps must be positive, not $steps" }
+        require(cfgScale == null || cfgScale > 0) { "fridge-to-table.dish.cfg-scale must be positive, not $cfgScale" }
     }
 }
 

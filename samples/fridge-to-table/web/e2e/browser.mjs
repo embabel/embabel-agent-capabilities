@@ -1,4 +1,5 @@
-// Drives the page in a headless browser, at a phone's size: a photo from a file, a typed request, then the meal.
+// Drives the page in a headless browser, at a phone's size: a photo from a file, a typed request, then the meal and
+// its picture.
 // Run by MealControllerTest, which starts the app against a stub Fornax4j server:
 //   node e2e/browser.mjs <app url> <photo> <screenshot.png>
 // The browser is the Chrome or Chromium already installed (CHROME_PATH to choose one); nothing is downloaded.
@@ -29,7 +30,9 @@ try {
   }
   await expect('[data-step="findIngredients"]', '2 ingredients found by qwen3-vl-4b, on the agent\'s own GPU')
   await expect('[data-step="transcribeRequest"]', 'Typed, so there was nothing to write down')
-  await expect('[data-step="drawDish"]', 'Dish drawn by flux2-klein')
+  // The picture follows the meal, into the card kept for it
+  await page.locator('.dish-card img.dish').waitFor()
+  await expect('[data-step="drawDish"]', 'Dish drawn by z-image-turbo')
   await page.getByText('Spinach and cheddar omelette').waitFor()
   const boxes = await page.locator('.marked .box').count()
   if (boxes !== 2) throw new Error(`${boxes} boxes, not 2`)
