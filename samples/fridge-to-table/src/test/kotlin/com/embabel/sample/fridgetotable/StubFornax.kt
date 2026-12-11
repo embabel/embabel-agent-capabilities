@@ -15,8 +15,11 @@
  */
 package com.embabel.sample.fridgetotable
 
+import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -36,9 +39,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * A stand-in for a Fornax4j server, answering each route the agent uses as fornax-server does, with no models.
+ * A stand-in for a Fornax4j server, answering each route the agent uses as Fornax4j Server does, with no models: the
+ * routes `fornax-api`'s server client calls, and the chat route Embabel's OpenAI-compatible client calls.
  *
- * @param models the model ids `GET /v1/models` lists, with their capability
+ * @param models the model ids `GET /v1/models` lists, with their capabilities, separated by commas
  * @param notLoaded routes that answer 409 `model_not_loaded`, as a server started with `--load explicit` does
  * @param seen what the vision model answers when asked which foods it sees
  * @param found what the vision model answers when asked for boxes round them
@@ -83,7 +87,16 @@ class StubFornax(
 
     val url: URI get() = URI.create("http://127.0.0.1:${server.address.port}")
 
-    override fun close() = server.stop(0)
+    private val opened = CopyOnWriteArrayList<Fornax>()
+
+    /** Fornax4j's capabilities on this server, through a `Fornax` closed with it. */
+    fun capabilities(): FornaxCapabilities =
+        FornaxCapabilities(Fornax.open(FornaxConfig.builder().server(url).build()).also(opened::add), url)
+
+    override fun close() {
+        opened.forEach(Fornax::close)
+        server.stop(0)
+    }
 
     private fun answer(exchange: HttpExchange) {
         val path = exchange.requestURI.path
@@ -96,20 +109,36 @@ class StubFornax(
         if (path in notLoaded) {
             return exchange.reply(409, """{"error": {"message": "Not loaded", "type": "invalid_request_error", "code": "model_not_loaded"}}""")
         }
+        when {
+            path == "/v1/models" -> exchange.reply(200, """{"object": "list", "data": [${models.keys.joinToString { listing(it) }}]}""")
+            path.startsWith("/v1/models/") -> path.removePrefix("/v1/models/").let { id ->
+                if (id in models) exchange.reply(200, listing(id))
+                else exchange.reply(404, """{"error": {"message": "No model $id", "type": "invalid_request_error", "code": "model_not_found"}}""")
+            }
+            else -> answerRoute(exchange, path)
+        }
+    }
+
+    /** A model as `GET /v1/models` lists it. */
+    private fun listing(id: String) =
+        """{"id": "$id", "state": {"status": "loaded"}, "capabilities": [${models.getValue(id).split(',').joinToString { "\"${it.trim()}\"" }}]}"""
+
+    private fun answerRoute(exchange: HttpExchange, path: String) {
         when (path) {
-            "/v1/models" -> exchange.reply(200, """{"object": "list", "data": [${
-                models.entries.joinToString { (id, capability) ->
-                    """{"id": "$id", "state": {"status": "loaded"}, "capabilities": ["$capability"]}"""
-                }
-            }]}""")
             "/v1/audio/transcriptions" -> exchange.reply(200, """{"text": " $HEARD", "language": "english", "duration": 2.5, "segments": []}""")
-            "/v1/chat/completions" -> exchange.reply(200, """{"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "stub",
+            "/v1/chat/completions" -> chat(bodies.getValue(path)).let { content ->
+                if (JSON.readTree(bodies.getValue(path)).path("stream").asBoolean(false)) exchange.reply(200, stream(content).toByteArray(), "text/event-stream")
+                else exchange.reply(200, """{"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "stub",
                 "choices": [{"index": 0, "finish_reason": "stop", "logprobs": null,
-                  "message": {"role": "assistant", "refusal": null, "content": ${quoted(chat(bodies.getValue(path)))}}}],
+                  "message": {"role": "assistant", "refusal": null, "content": ${quoted(content)}}}],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}""")
-            "/v1/rerank" -> exchange.reply(200, """{"results": [
-                {"index": 2, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.5}, {"index": 4, "relevance_score": 0.1}
-            ]}""")
+            }
+            // a score for each document, as Fornax4j gives: the third, first and fifth best, the rest nothing
+            "/v1/rerank" -> exchange.reply(200, """{"results": [${
+                List(JSON.readTree(bodies.getValue(path))["documents"].size()) { index ->
+                    """{"index": $index, "relevance_score": ${RANKED.getOrDefault(index, 0.0)}}"""
+                }.joinToString()
+            }]}""")
             "/v1/images/generations" -> exchange.reply(200, """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(PICTURE)}"}]}""")
             "/v1/audio/speech" -> exchange.reply(200, speech, "audio/wav")
             else -> exchange.reply(404, """{"error": {"message": "No route $path", "code": "not_found"}}""")
@@ -151,13 +180,19 @@ class StubFornax(
     }
 
     companion object {
+        /** The sample's reranker, named by its Hugging Face file as application.yml names it. */
+        const val RERANKER = "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF:qwen3-reranker-0.6b-q8_0.gguf"
+
         val DEFAULT_MODELS = mapOf(
-            "qwen3-vl-4b" to "vision",
+            "qwen3-vl-4b" to "chat, vision",
             "whisper-base.en" to "transcription",
             "kokoro" to "speech",
             "z-image-turbo" to "image",
-            "qwen3-reranker-0.6b" to "rerank",
+            RERANKER to "rerank",
         )
+
+        /** The reranker's scores, by document: the third, the first and the fifth are the best three. */
+        private val RANKED = mapOf(2 to 0.9, 0 to 0.5, 4 to 0.1)
 
         const val HEARD = "Something quick and vegetarian, please."
 
@@ -197,6 +232,11 @@ class StubFornax(
         }
 
         private val JSON = jacksonObjectMapper()
+
+        /** A chat reply as server-sent events, as a Fornax4j Server streams one to `fornax-api`. */
+        private fun stream(content: String) =
+            "data: {\"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": ${quoted(content)}}}]}\n\n" +
+                "data: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"
 
         private fun quoted(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
     }

@@ -33,7 +33,7 @@ enum class Step(val action: String, val capability: Capability) {
 
 /**
  * `fridge-to-table.models.*`: the model for each step, by the id its provider lists it under. A step with no model
- * set uses the readiest model on the Fornax4j server that can do it.
+ * set uses the readiest model Fornax4j has that can do it.
  */
 @ConfigurationProperties(prefix = "fridge-to-table.models")
 data class ModelChoices(
@@ -78,37 +78,47 @@ data class DishSettings(val size: Int = 512, val steps: Int? = 8, val cfgScale: 
 /**
  * The model each step uses, and how to name it: "qwen3-vl-4b, $ON_THE_AGENTS_GPU".
  *
- * @param fornaxUrl the Fornax4j server's address, to say where its models run
- * @param hostOf the provider that hosts a chat model not on the Fornax4j server, as Embabel's configuration names it,
- * or null when unknown
+ * @param fornaxServer the Fornax4j Server the models run on, to say where they run; null when they run in-process
+ * @param hostOf the provider that hosts a chat model Fornax4j doesn't list, as Embabel's configuration names it, or
+ * null when unknown
  */
 class Models(
     private val choices: ModelChoices,
     private val registry: CapabilityRegistry,
-    fornaxUrl: URI?,
+    fornaxServer: URI?,
     private val hostOf: (String) -> String? = { null },
 ) {
 
-    /** Where the server's models run. A server on the agent's own machine is the agent's GPU, not the phone's. */
-    private val where: String = when {
-        fornaxUrl?.host == null -> "on the Fornax4j server"
-        isAgentsOwn(fornaxUrl.host) -> ON_THE_AGENTS_GPU
-        else -> "on ${fornaxUrl.host}"
-    }
+    /** In-process, a chosen model not on disk yet is still used: it is downloaded on its first use. */
+    private val inProcess = fornaxServer == null
 
     /**
-     * The model for [step], or why there is none: the one chosen if the Fornax4j server has it, or else the
-     * readiest one there that can do the step. The chat model is always the one chosen, since Embabel serves it.
+     * Where the models run. In-process, or on a server on the agent's own machine, that is the agent's GPU, not the
+     * phone's.
+     */
+    private val where: String = when {
+        fornaxServer == null -> ON_THE_AGENTS_GPU
+        fornaxServer.host == null -> "on the Fornax4j server"
+        isAgentsOwn(fornaxServer.host) -> ON_THE_AGENTS_GPU
+        else -> "on ${fornaxServer.host}"
+    }
+
+    /** Where Fornax4j lists its models from, for saying a model isn't there. */
+    private val listedWhere = if (inProcess) "downloaded on this machine" else "on the Fornax4j server"
+
+    /**
+     * The model for [step], or why there is none: the one chosen, if Fornax4j has it (in-process, it is downloaded on
+     * its first use if it isn't on disk), or else the readiest one that can do the step. The chat model is always the
+     * one chosen, since Embabel serves it.
      */
     fun forStep(step: Step): Choice {
         val chosen = choices.chosen(step)
         if (step == Step.PLAN) return Choice(chosen, named(chosen!!), null)
-        val models = registry.models()
         return when {
             chosen == null -> registry.preferred(step.capability)?.id
                 ?.let { Choice(it, "$it, $where", null) }
-                ?: Choice(null, "none", "there is no ${step.capability} model on the Fornax4j server")
-            models.any { it.id == chosen } -> Choice(chosen, "$chosen, $where", null)
+                ?: Choice(null, "none", "there is no ${step.capability} model $listedWhere")
+            inProcess || registry.models().any { it.id == chosen } -> Choice(chosen, "$chosen, $where", null)
             else -> Choice(null, chosen, "$chosen isn't on the Fornax4j server")
         }
     }
@@ -117,8 +127,8 @@ class Models(
     fun bySteps(): Map<String, String> = Step.entries.associate { it.action to forStep(it).named }
 
     /**
-     * The model's id and where it runs: on the Fornax4j server, or for a hosted chat model, by whom ("hosted by" the
-     * configured provider); its id alone when neither is known.
+     * The model's id and where it runs: where Fornax4j runs it, if Fornax4j lists it, or for a hosted chat model, by
+     * whom ("hosted by" the configured provider); its id alone when neither is known.
      */
     fun named(model: String): String = when {
         registry.models().any { it.id == model } -> "$model, $where"
@@ -136,7 +146,10 @@ class Models(
     data class Choice(val model: String?, val named: String, val whyNot: String?)
 
     companion object {
-        /** Where a model on a Fornax4j server on the agent's own machine runs: not on the phone that shows it. */
+        /**
+         * Where a model run in-process, or on a Fornax4j server on the agent's own machine, runs: not on the phone that
+         * shows it.
+         */
         const val ON_THE_AGENTS_GPU = "on the agent's own GPU"
     }
 }

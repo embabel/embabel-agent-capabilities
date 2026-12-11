@@ -16,13 +16,12 @@
 package com.embabel.sample.fridgetotable
 
 import com.embabel.agent.capabilities.CapabilityRegistry
+import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.common.ai.model.ModelProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
-import java.net.URI
 
 @SpringBootApplication
 @EnableConfigurationProperties(ModelChoices::class, DishSettings::class, SpeechChoices::class)
@@ -32,9 +31,9 @@ class FridgeToTableApplication {
     fun models(
         choices: ModelChoices,
         registry: CapabilityRegistry,
-        @Value("\${embabel.capabilities.fornax.url:}") fornaxUrl: String,
+        fornax: FornaxCapabilities,
         llms: ModelProvider,
-    ) = Models(choices, registry, fornaxUrl.takeIf(String::isNotBlank)?.let(URI::create)) { model ->
+    ) = Models(choices, registry, fornax.server) { model ->
         llms.listModels().firstOrNull { it.name == model }?.provider
     }
 

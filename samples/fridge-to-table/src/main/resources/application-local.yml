@@ -1,4 +1,6 @@
-# Every model on the Fornax4j server, the chat model too: SPRING_PROFILES_ACTIVE=local
+# The chat model on a Fornax4j Server too: SPRING_PROFILES_ACTIVE=local. Embabel reaches it as an OpenAI-compatible
+# server at CHAT_SERVER, else FORNAX_URL, else Fornax4j Server's default address. The other models run wherever
+# embabel.capabilities.fornax says: in-process, or on the same server.
 
 spring:
   autoconfigure:
@@ -12,6 +14,9 @@ embabel:
       models:
         openai:
           custom:
-            base-url: ${embabel.capabilities.fornax.url}/v1
+            base-url: ${fridge-to-table.chat-server}/v1
             api-key: ${FORNAX_API_KEY:none}   # a server without a key takes any
             models: ${embabel.models.default-llm}
+
+fridge-to-table:
+  chat-server: ${CHAT_SERVER:${FORNAX_URL:http://127.0.0.1:54154}}

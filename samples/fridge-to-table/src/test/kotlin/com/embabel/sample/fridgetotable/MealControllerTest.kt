@@ -272,7 +272,7 @@ class MealControllerTest {
         val last = client.events(run).last()
 
         assertEquals("failed", last.name)
-        assertEquals("Can't read the photo as image/png", last.json["message"].asString())
+        assertEquals("Can't read the picture as image/png", last.json["message"].asString())
     }
 
     @Test
@@ -328,7 +328,7 @@ class MealControllerTest {
         val waiting = client.events(run).filter { it.name == "step" && it.json["state"].asString() == "waiting" }
 
         assertEquals(
-            listOf("whisper-base.en", "qwen3-vl-4b", "qwen3-reranker-0.6b", "stub-chat", "z-image-turbo", "kokoro"),
+            listOf("whisper-base.en", "qwen3-vl-4b", StubFornax.RERANKER, "stub-chat", "z-image-turbo", "kokoro"),
             waiting.map { it.json["model"].asString().substringBefore(',') },
         )
         assertTrue(waiting.first().json["model"].asString().endsWith(", on the agent's own GPU"))
@@ -451,6 +451,7 @@ class MealControllerTest {
         @DynamicPropertySource
         fun fornax(registry: DynamicPropertyRegistry) {
             registry.add("embabel.capabilities.fornax.url") { fornax.url.toString() }
+            registry.add("fridge-to-table.chat-server") { fornax.url.toString() }
             registry.add("embabel.models.default-llm") { "stub-chat" }
             registry.add("embabel.capabilities.media-directory") { System.getProperty("java.io.tmpdir") + "/fridge-to-table-test" }
         }

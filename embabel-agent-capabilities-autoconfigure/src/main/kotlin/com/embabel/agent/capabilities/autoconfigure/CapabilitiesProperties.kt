@@ -18,7 +18,6 @@ package com.embabel.agent.capabilities.autoconfigure
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI
 import java.nio.file.Path
-import java.time.Duration
 
 /** `embabel.capabilities.*` */
 @ConfigurationProperties(prefix = "embabel.capabilities")
@@ -32,15 +31,34 @@ class CapabilitiesProperties {
 
     val fornax = Fornax()
 
+    /**
+     * Where Fornax4j runs the models: in-process, in this JVM, unless [url] names a Fornax4j Server. [mode] overrides
+     * that choice.
+     */
     class Fornax {
 
-        /** A Fornax4j server's address, such as `http://127.0.0.1:54154`. Fornax is used only when this is set. */
+        /**
+         * A Fornax4j Server's address, such as `http://127.0.0.1:54154`: the models run there. Unset or blank, they run
+         * in-process.
+         */
         var url: URI? = null
 
-        /** The server's API key, if it has one. */
+        /** The server's API key, if it has one. Sent only over https, or over http to this machine. */
         var apiKey: String? = null
 
-        /** How long one call may take. An image or a long transcription can take minutes. */
-        var requestTimeout: Duration = Duration.ofMinutes(10)
+        /** In-process or on the server, whatever [url] says. Unset, a [url] means the server, and none in-process. */
+        var mode: Mode? = null
+
+        /** The address set, or null for none or a blank one. */
+        val server: URI? get() = url?.takeIf { it.toString().isNotBlank() }
+    }
+
+    /** Where the models run. */
+    enum class Mode {
+        /** In this JVM, on this machine's GPU: needs Fornax4j's engines and natives on the classpath. */
+        IN_PROCESS,
+
+        /** On the Fornax4j Server at `embabel.capabilities.fornax.url`, which must be set. */
+        SERVER,
     }
 }

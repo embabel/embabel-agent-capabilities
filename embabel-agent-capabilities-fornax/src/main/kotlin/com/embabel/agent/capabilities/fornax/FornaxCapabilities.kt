@@ -34,126 +34,130 @@ import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
-import tools.jackson.databind.JsonNode
+import org.liberationdata.fornax.api.Chat
+import org.liberationdata.fornax.api.ChatRequest
+import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
+import org.liberationdata.fornax.api.Message
+import org.liberationdata.fornax.api.ModelInfo
+import org.liberationdata.fornax.api.Ranking
+import org.slf4j.LoggerFactory
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpRequest.BodyPublishers
-import java.net.http.HttpResponse.BodyHandlers
-import java.time.Duration
-import java.util.Base64
-import java.util.UUID
-import java.util.function.Supplier
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.imageio.ImageIO
+import org.liberationdata.fornax.api.Capability as Trait
+import org.liberationdata.fornax.api.Image as FornaxImage
+import org.liberationdata.fornax.api.ImageRequest as FornaxImageRequest
 
 /**
- * A Fornax4j server's images, speech, transcription, reranking and object detection, and its list of models.
+ * Fornax4j's images, speech, transcription, reranking and object detection, and its list of models, through its
+ * `fornax-api`: the same calls whether the models run in-process, in this JVM, or on a Fornax4j Server. Where they run
+ * is the [Fornax]'s config ([org.liberationdata.fornax.api.FornaxConfig]): `FornaxConfig.local()` for in-process,
+ * `FornaxConfig.builder().server(uri, apiKey).build()` for a server.
  *
- * One provider, several capabilities: this implements each one the server offers. It talks to the server's
- * OpenAI-compatible routes (`/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`) and its
- * `/v1/rerank`, in the shape llama-server, Jina and Cohere use, and reads `GET /v1/models` for what each model can do
- * and whether it is loaded. Objects are found by a vision model on `/v1/chat/completions`, asked for labelled boxes
- * ([VisionGrounding]), after being asked what it sees when the request names a kind of thing.
+ * One provider, several capabilities: this implements each one Fornax4j offers. Objects are found by a vision model
+ * through chat, asked for labelled boxes ([VisionGrounding]), after being asked what it sees when the request names a
+ * kind of thing.
  *
- * A model that can't run now (409 `model_not_loaded` on a server started with `--load explicit`, or 409
- * `insufficient_memory`) is a [CapabilityUnavailableException]. Any other error answer is a [FornaxException].
+ * A request that names no model gets the readiest one that can do it ([models]: loaded, then loading, then cold).
+ * In-process, a model that isn't on disk yet is downloaded into the Hugging Face cache before its first call, with a
+ * line in the log naming it and its size before the download, and one when it is done; on a server, the server
+ * decides.
  *
- * @param url the server's address, such as `http://127.0.0.1:54154`
- * @param apiKey the server's key, asked before each call, or null if it has none; a server that is restarted with a
- *   new key is then reached without making this again
- * @param requestTimeout how long one call may take; an image or a long transcription can take minutes
+ * A model that can't run now (not loaded on a server that loads only on request, too big for the memory free, or too
+ * big for the disk) is a [CapabilityUnavailableException]. Fornax4j's other errors are a [FornaxException], once, with
+ * Fornax4j's own exception as its cause: a model that failed part-way ([FornaxException.MODEL_FAILED]) is reloaded by
+ * Fornax4j on the next call, and isn't tried again here.
+ *
+ * The [fornax] is the caller's: one per application, as each keeps its own memory budget. This never closes it.
+ *
+ * @param fornax where the models are
+ * @param server the Fornax4j Server the [fornax]'s config sends models to, or null when they run in-process: what
+ *   [inProcess] says, and what the log and the errors name
+ * @param serverFor the server a model runs on, or null for one run in-process: a config can put some models on a
+ *   server other than its default, or keep some in-process beside one, and only those in-process are downloaded here
  */
-class FornaxCapabilities(
-    url: URI,
-    private val apiKey: Supplier<String?>,
-    private val requestTimeout: Duration = Duration.ofMinutes(10),
-    private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-    private val json: ObjectMapper = jacksonObjectMapper(),
+class FornaxCapabilities private constructor(
+    private val fornax: Fornax,
+    val server: URI?,
+    private val serverFor: (String) -> URI?,
+    private val json: ObjectMapper,
 ) : ImageGeneration, SpeechSynthesis, Transcription, Reranking, ObjectDetection, ModelSource {
 
-    /** A server with one key for its lifetime, or none. */
+    /** Every model on [server], or every one in-process when it is null. */
     @JvmOverloads
-    constructor(
-        url: URI,
-        apiKey: String? = null,
-        requestTimeout: Duration = Duration.ofMinutes(10),
-        http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-        json: ObjectMapper = jacksonObjectMapper(),
-    ) : this(url, Supplier { apiKey }, requestTimeout, http, json)
+    constructor(fornax: Fornax, server: URI?, json: ObjectMapper = jacksonObjectMapper()) : this(fornax, server, { server }, json)
 
-    private val base: URI = URI.create(url.toString().trimEnd('/') + "/")
+    /** Each model where the [fornax]'s [config] puts it: give the config the [fornax] was opened with. */
+    @JvmOverloads
+    constructor(fornax: Fornax, config: FornaxConfig, json: ObjectMapper = jacksonObjectMapper()) :
+        this(fornax, config.server(), config::serverFor, json)
 
-    override fun models(): List<CapableModel> =
-        send(get("v1/models")).path("data").mapNotNull(::capableModel)
+    private val logger = LoggerFactory.getLogger(FornaxCapabilities::class.java)
+
+    /** Each model downloaded, or being downloaded, before its first in-process call: one download, however many ask. */
+    private val downloads = ConcurrentHashMap<String, CompletableFuture<*>>()
+
+    /** Whether the models run in this JVM rather than on a Fornax4j Server. */
+    val inProcess: Boolean get() = server == null
+
+    /** The models Fornax4j has: in-process, those on disk; on a server, those it serves. */
+    override fun models(): List<CapableModel> = FornaxErrors.calling { fornax.models() }.map(::capableModel)
 
     override fun generateImages(request: ImageRequest): List<Media> {
-        val body = json.createObjectNode().apply {
-            put("prompt", request.prompt)
-            request.model?.let { put("model", it) }
-            put("n", request.count)
-            put("size", "${request.width}x${request.height}")
-            request.steps?.let { put("steps", it) }
-            request.cfgScale?.let { put("cfg_scale", it) }
-            request.seed?.let { put("seed", it) }
-            put("response_format", "b64_json")
-        }
-        return send(post("v1/images/generations", body)).path("data").values()
-            .map { Media.png(Base64.getDecoder().decode(it.path("b64_json").asString())) }
+        val maker = model(request.model, Trait.IMAGE) { fornax.imageMaker(it) }
+        val asked = FornaxImageRequest(
+            request.prompt, request.width, request.height, request.count, request.steps, request.cfgScale, request.seed,
+        )
+        return FornaxErrors.calling { maker.generate(asked) }.map { Media.png(it.png()) }
     }
 
     override fun speak(request: SpeechRequest): Media {
-        val body = json.createObjectNode().apply {
-            put("input", request.text)
-            request.model?.let { put("model", it) }
-            request.voice?.let { put("voice", it) }
-            request.speed?.let { put("speed", it) }
-            put("response_format", "wav")
-        }
-        return Media.wav(sendForBytes(post("v1/audio/speech", body)))
+        val speaker = model(request.model, Trait.SPEECH) { fornax.speaker(it) }
+        // 0 is the model's own pace, to Fornax4j
+        return Media.wav(FornaxErrors.calling { speaker.speak(request.text, request.voice, request.speed ?: 0f) }.wav())
     }
 
+    /**
+     * The audio's language goes to a model that is told one ([Trait.LANGUAGE], Whisper's), and is left out for one
+     * that detects it itself and refuses any (Qwen3-ASR). Fornax4j's transcriber takes no [TranscriptionRequest.prompt],
+     * so that is left out too. The segments are the words, each with its times, for a model that times them
+     * ([Trait.WORD_TIMES]); none for one that doesn't.
+     */
     override fun transcribe(request: TranscriptionRequest): Transcript {
         require(request.audio.mimeType == Media.WAV) { "Fornax transcribes WAV audio, not ${request.audio.mimeType}" }
-        val form = Multipart()
-            .file("file", "audio.wav", Media.WAV, request.audio.bytes)
-            .field("response_format", "verbose_json")
-        request.model?.let { form.field("model", it) }
-        request.language?.let { form.field("language", it) }
-        request.prompt?.let { form.field("prompt", it) }
-        val answer = send(
-            authorized(HttpRequest.newBuilder(base.resolve("v1/audio/transcriptions")))
-                .header("Content-Type", form.contentType)
-                .POST(BodyPublishers.ofByteArray(form.bytes()))
-                .build()
-        )
+        val audio = WavSamples.read(request.audio.bytes)
+        val transcriber = model(request.model, Trait.TRANSCRIPTION) { fornax.transcriber(it) }
+        val language = request.language?.takeIf { Trait.LANGUAGE in transcriber.capabilities() }
+        val heard = FornaxErrors.calling { transcriber.transcribe(audio.samples, audio.rate, language) }
         return Transcript(
-            text = answer.path("text").asString(),
-            language = answer.path("language").textOrNull(),
-            durationSeconds = answer.path("duration").takeIf { it.isNumber }?.asDouble(),
-            segments = answer.path("segments").values().map {
-                Transcript.Segment(it.path("start").asDouble(), it.path("end").asDouble(), it.path("text").asString())
-            },
+            text = heard.text(),
+            language = heard.language(),
+            durationSeconds = audio.seconds,
+            segments = heard.words().map { Transcript.Segment(it.start(), it.end(), it.text()) },
         )
     }
 
+    /** Fornax4j scores every document; the best [RerankRequest.topN] of them are kept here. */
     override fun rerank(request: RerankRequest): List<RankedDocument> {
-        val body = json.createObjectNode().apply {
-            put("query", request.query)
-            putArray("documents").apply { request.documents.forEach(::add) }
-            request.model?.let { put("model", it) }
-            request.topN?.let { put("top_n", it) }
-        }
-        return send(post("v1/rerank", body)).path("results").values()
+        val reranker = model(request.model, Trait.RERANK) { fornax.reranker(it) }
+        val ranked = FornaxErrors.calling { reranker.rerank(request.query, request.documents) }.scores()
+            .sortedWith(Ranking.BEST_FIRST)
             .map {
-                val index = it.path("index").asInt(-1)
-                val document = checkNotNull(request.documents.getOrNull(index)) {
-                    "Fornax ranked document $index of ${request.documents.size}"
+                val document = checkNotNull(request.documents.getOrNull(it.index())) {
+                    "Fornax ranked document ${it.index()} of ${request.documents.size}"
                 }
-                RankedDocument(index, document, it.path("relevance_score").asDouble())
+                RankedDocument(it.index(), document, it.score().toDouble())
             }
-            .sortedByDescending { it.score }
+        return request.topN?.let(ranked::take) ?: ranked
     }
 
     /**
@@ -163,133 +167,179 @@ class FornaxCapabilities(
      * the kind.
      *
      * A photo whose EXIF says to turn it is turned first ([Media.upright]), since the model reads only the stored
-     * pixels: the boxes are then on the photo as it is shown.
+     * pixels: the boxes are then on the photo as it is shown. The model is given it as a PNG, the one picture type
+     * Fornax4j's chat takes.
      */
     override fun detectObjects(request: DetectionRequest): List<DetectedObject> {
-        val turned = request.image.upright()
-        return if (turned === request.image) detect(request) else detect(request.copy(image = turned))
-    }
-
-    private fun detect(request: DetectionRequest): List<DetectedObject> {
-        val kind = request.kind ?: return boxes(request, request.lookFor)
-        val seen = VisionGrounding.names(look(request, VisionGrounding.namesPrompt(kind), VisionGrounding.NAMES_MAX_TOKENS), json)
+        val chat = model(request.model, Trait.CHAT, Trait.VISION) { fornax.chat(it) }
+        val picture = png(request.image.upright())
+        val kind = request.kind ?: return boxes(chat, picture, request.lookFor)
+        val seen = VisionGrounding.names(look(chat, picture, VisionGrounding.namesPrompt(kind), VisionGrounding.NAMES_MAX_TOKENS), json)
         if (seen.isEmpty()) return emptyList()
-        return boxes(request, seen).mapNotNull { found -> VisionGrounding.nameOf(found.label, seen)?.let { found.copy(label = it) } }
+        return boxes(chat, picture, seen).mapNotNull { found -> VisionGrounding.nameOf(found.label, seen)?.let { found.copy(label = it) } }
             .distinct() // `carrot` and `carrots` in one place are now the same label
     }
 
-    private fun boxes(request: DetectionRequest, lookFor: List<String>) =
-        VisionGrounding.objects(look(request, VisionGrounding.prompt(lookFor), VisionGrounding.MAX_TOKENS), json)
+    private fun boxes(chat: Chat, picture: FornaxImage, lookFor: List<String>) =
+        VisionGrounding.objects(look(chat, picture, VisionGrounding.prompt(lookFor), VisionGrounding.MAX_TOKENS), json)
 
-    /** The vision model's answer to [question] about the request's picture. */
-    private fun look(request: DetectionRequest, question: String, maxTokens: Int): String {
-        val picture = "data:${request.image.mimeType};base64," + Base64.getEncoder().encodeToString(request.image.bytes)
-        val body = json.createObjectNode().apply {
-            request.model?.let { put("model", it) }
-            put("temperature", 0)
-            put("max_tokens", maxTokens)
-            putArray("messages").addObject().apply {
-                put("role", "user")
-                putArray("content").apply {
-                    addObject().put("type", "image_url").putObject("image_url").put("url", picture)
-                    addObject().put("type", "text").put("text", question)
-                }
+    /** The vision model's answer to [question] about the [picture]. */
+    private fun look(chat: Chat, picture: FornaxImage, question: String, maxTokens: Int): String {
+        val asked = ChatRequest.of(listOf(Message.user(question, listOf(picture))))
+            .withTemperature(0.0)
+            .withMaxTokens(maxTokens)
+        return FornaxErrors.calling { chat.chat(asked) {} }.text()
+    }
+
+    override fun toString() = "FornaxCapabilities(${server ?: "in-process"})"
+
+    /**
+     * The model [requested], or the readiest one that has every one of [traits], opened by [open] (which says first
+     * if no engine here has the trait), and then on disk: in-process, a model not yet downloaded is downloaded now.
+     */
+    private fun <T> model(requested: String?, vararg traits: Trait, open: (String) -> T): T {
+        val id = requested ?: readiest(*traits)
+        val model = FornaxErrors.calling { open(id) }
+        onDisk(id)
+        return model
+    }
+
+    private fun readiest(vararg traits: Trait): String =
+        FornaxErrors.calling { fornax.models(*traits) }.minByOrNull { READINESS.indexOf(it.state()) }?.id()
+            ?: throw CapabilityUnavailableException(
+                NO_MODEL,
+                if (inProcess) "No ${traits.joinToString(" and ") { it.name.lowercase() }} model is downloaded here: name " +
+                    "one in the request, and it is downloaded on its first use"
+                else "The Fornax4j Server at $server has no ${traits.joinToString(" and ") { it.name.lowercase() }} model",
+            )
+
+    /**
+     * In-process, waits for the model to be on disk, downloading it first if it isn't: Fornax4j would download it on
+     * the first call anyway, but this says so in the log, with its size, rather than leaving the call silent for
+     * minutes. One download however many calls ask; asked again after one that failed. A path names a file, which
+     * isn't downloaded. On a server, nothing: the server decides.
+     */
+    private fun onDisk(id: String) {
+        if (serverFor(id) != null || isPath(id)) return
+        val ready = downloads.computeIfAbsent(id, ::download)
+        try {
+            ready.join()
+        } catch (e: CompletionException) {
+            downloads.remove(id, ready)
+            throw FornaxErrors.translate(e.cause ?: e)
+        }
+    }
+
+    private fun download(id: String): CompletableFuture<*> {
+        val announced = AtomicBoolean()
+        val started = System.nanoTime()
+        val download = FornaxErrors.calling {
+            fornax.download(id) { progress ->
+                if (announced.compareAndSet(false, true))
+                    logger.info("Downloading {} ({}) into the Hugging Face cache before its first use", id, size(progress.totalBytes()))
             }
         }
-        return send(post("v1/chat/completions", body)).path("choices").path(0).path("message").path("content").textOrNull().orEmpty()
-    }
-
-    override fun toString() = "FornaxCapabilities($base)"
-
-    private fun capableModel(model: JsonNode): CapableModel? {
-        val id = model.path("id").textOrNull() ?: return null
-        val capabilities = model.path("capabilities")
-            .mapNotNull { it.textOrNull()?.lowercase()?.takeIf(String::isNotBlank)?.let(::Capability) }
-            .toSet()
-        val availability = when (model.path("state").path("status").asString()) {
-            "loaded" -> Availability.LOADED
-            "loading" -> Availability.LOADING
-            "not_loaded" -> Availability.NOT_LOADED
-            else -> Availability.UNKNOWN
+        return download.result().whenComplete { model, failure ->
+            if (!announced.get()) return@whenComplete // on disk already: nothing was downloaded
+            if (failure == null) logger.info(
+                "Downloaded {} ({}) in {} s", id, size(model.diskBytes()), (System.nanoTime() - started) / 1_000_000_000,
+            )
+            else logger.warn("Couldn't download {}: {}", id, (failure.cause ?: failure).message)
         }
-        return CapableModel(id, PROVIDER, capabilities, availability, model.path("kind").textOrNull())
     }
 
-    private fun get(path: String) = authorized(HttpRequest.newBuilder(base.resolve(path))).GET().build()
-
-    private fun post(path: String, body: JsonNode) =
-        authorized(HttpRequest.newBuilder(base.resolve(path)))
-            .header("Content-Type", "application/json")
-            .POST(BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
-            .build()
-
-    private fun authorized(builder: HttpRequest.Builder) = builder.timeout(requestTimeout).apply {
-        apiKey.get()?.takeIf(String::isNotBlank)?.let { header("Authorization", "Bearer $it") }
-    }
-
-    private fun send(request: HttpRequest): JsonNode = json.readTree(sendForBytes(request))
-
-    private fun sendForBytes(request: HttpRequest): ByteArray {
-        val response = http.send(request, BodyHandlers.ofByteArray())
-        if (response.statusCode() in 200..299) return response.body()
-        throw failure(response.statusCode(), response.body())
-    }
-
-    /** The server's error, as `{"error": {"message", "type", "param", "code"}}` says it. */
-    private fun failure(status: Int, body: ByteArray): RuntimeException {
-        val error = runCatching { json.readTree(body).path("error") }.getOrNull()
-        val code = error?.path("code")?.textOrNull()
-        val message = error?.path("message")?.textOrNull() ?: "Fornax answered $status"
-        val model = runCatching { json.readTree(body).path("id").textOrNull() }.getOrNull()
-        return if (status == 409 && code in UNAVAILABLE) CapabilityUnavailableException(code!!, message, model)
-        else FornaxException(status, code, message, error?.path("param")?.textOrNull())
-    }
+    private fun capableModel(model: ModelInfo) = CapableModel(
+        model.id(),
+        PROVIDER,
+        model.capabilities().mapTo(mutableSetOf()) { Capability(it.name.lowercase(Locale.ROOT)) },
+        when (model.state()) {
+            ModelInfo.State.LOADED -> Availability.LOADED
+            ModelInfo.State.LOADING -> Availability.LOADING
+            ModelInfo.State.NOT_LOADED, ModelInfo.State.DOWNLOADING -> Availability.NOT_LOADED
+        },
+        model.kind(),
+    )
 
     companion object {
         const val PROVIDER = "fornax"
 
-        /** fornax-server's default address. */
+        /** Fornax4j Server's default address. */
         @JvmField val DEFAULT_URL: URI = URI.create("http://127.0.0.1:54154")
 
-        private val UNAVAILABLE = setOf("model_not_loaded", "insufficient_memory")
+        /** [CapabilityUnavailableException.code] when a request names no model and none here can do it. */
+        const val NO_MODEL = "no_model"
+
+        /** Most ready first: a request that names no model gets the first state here that a model is in. */
+        private val READINESS = listOf(
+            ModelInfo.State.LOADED, ModelInfo.State.LOADING, ModelInfo.State.NOT_LOADED, ModelInfo.State.DOWNLOADING,
+        )
+
+        private fun size(bytes: Long) = when {
+            bytes < 0 -> "size not known"
+            bytes >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f GB", bytes / (1L shl 30).toDouble())
+            else -> String.format(Locale.ROOT, "%d MB", (bytes + (1L shl 19)) shr 20)
+        }
+
+        /** Whether a model id is a file's path, which Fornax4j opens where it is, rather than a name to download. */
+        private fun isPath(id: String) =
+            id.startsWith("/") || id.startsWith(".") || id.startsWith("~") || id.contains('\\') || id.matches(Regex("^[A-Za-z]:.*"))
+
+        /** The picture as a PNG: as it is, if it is one, else read and written again as one. */
+        private fun png(picture: Media): FornaxImage {
+            val unreadable = { IllegalArgumentException("Can't read the picture as ${picture.mimeType}") }
+            if (picture.mimeType == Media.PNG) {
+                return try {
+                    FornaxImage.of(picture.bytes)
+                } catch (_: IllegalArgumentException) {
+                    throw unreadable()
+                }
+            }
+            val read = ImageIO.read(ByteArrayInputStream(picture.bytes)) ?: throw unreadable()
+            return FornaxImage.of(ByteArrayOutputStream().also { ImageIO.write(read, "png", it) }.toByteArray())
+        }
     }
 }
 
-/** An error answer from a Fornax server that isn't about the model being unavailable. */
-class FornaxException(
+/**
+ * An error from Fornax4j that isn't about the model being unavailable: [FornaxErrors] made it from Fornax4j's own,
+ * which is its cause.
+ *
+ * @property status the Fornax4j Server's HTTP status, or 0 where there is none: in-process, or a server not reached
+ * @property code what went wrong, as a stable word: the server's error code where it gave one, else one of this
+ *   class's constants, or null where neither says
+ * @property param the request's field it was about, where known
+ */
+class FornaxException @JvmOverloads constructor(
     val status: Int,
     val code: String?,
     message: String,
     val param: String?,
-) : RuntimeException(message)
+    cause: Throwable? = null,
+) : RuntimeException(message, cause) {
 
-private fun JsonNode.textOrNull(): String? = if (isString) asString() else null
+    companion object {
+        /** A computation in the model failed part-way: Fornax4j loads it again on the next call. Not worth retrying. */
+        const val MODEL_FAILED = "model_failed"
 
-/** A multipart/form-data body. */
-private class Multipart {
+        /** No model by that name, here or on the server. */
+        const val MODEL_NOT_FOUND = "model_not_found"
 
-    private val boundary = "fornax-" + UUID.randomUUID()
-    private val out = ByteArrayOutputStream()
+        /** The model can't do what was asked of it (a speech model asked to rerank). */
+        const val MODEL_REFUSED = "model_refused"
 
-    val contentType = "multipart/form-data; boundary=$boundary"
+        /** The Fornax4j Server can't be reached. */
+        const val SERVER_UNREACHABLE = "server_unreachable"
 
-    fun field(name: String, value: String) = apply {
-        part("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
-        out.write(value.toByteArray())
-        out.write(CRLF)
-    }
+        /** The Fornax4j Server refused the key (a 401 or 403). */
+        const val SERVER_REFUSED = "server_refused"
 
-    fun file(name: String, filename: String, type: String, bytes: ByteArray) = apply {
-        part("Content-Disposition: form-data; name=\"$name\"; filename=\"$filename\"\r\nContent-Type: $type\r\n\r\n")
-        out.write(bytes)
-        out.write(CRLF)
-    }
+        /** The Fornax4j Server answered with something that isn't what was asked for. */
+        const val UNEXPECTED_REPLY = "unexpected_reply"
 
-    fun bytes(): ByteArray = out.toByteArray() + "--$boundary--\r\n".toByteArray()
+        /** Hugging Face won't give the model's files (gated or private). */
+        const val HUB_ACCESS_DENIED = "hub_access_denied"
 
-    private fun part(headers: String) = out.write("--$boundary\r\n$headers".toByteArray())
-
-    private companion object {
-        val CRLF = "\r\n".toByteArray()
+        /** The request was refused as it is. */
+        const val INVALID_REQUEST = "invalid_request"
     }
 }

@@ -12,7 +12,7 @@
     <artifactId>embabel-agent-capabilities-fornax</artifactId>
     <packaging>jar</packaging>
     <name>Embabel Agent Capabilities: Fornax4j</name>
-    <description>Images, speech and transcription from a Fornax4j server</description>
+    <description>Images, speech, transcription, reranking and object detection from Fornax4j, in-process or on a Fornax4j Server</description>
 
     <dependencies>
 
@@ -20,6 +20,13 @@
             <groupId>com.embabel.agent</groupId>
             <artifactId>embabel-agent-capabilities</artifactId>
         </dependency>
+        <!-- Fornax4j's API alone: enough for a Fornax4j Server. The engines and natives that run models in-process
+             come with the starter (or the application's own dependencies). -->
+        <dependency>
+            <groupId>org.fornax4j</groupId>
+            <artifactId>fornax-api</artifactId>
+        </dependency>
+        <!-- Reads a vision model's answers (VisionGrounding) -->
         <dependency>
             <groupId>tools.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
@@ -46,4 +53,27 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The engines and this machine's natives, for the in-process live tests (FornaxInProcessIT) alone: the unit
+             tests run against a fake engine, and must never load a real model -->
+        <profile>
+            <id>integration-tests</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.fornax4j</groupId>
+                    <artifactId>fornax</artifactId>
+                    <version>${fornax4j.version}</version>
+                    <scope>test</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.fornax4j</groupId>
+                    <artifactId>fornax-natives</artifactId>
+                    <version>${fornax4j.version}</version>
+                    <type>pom</type>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>

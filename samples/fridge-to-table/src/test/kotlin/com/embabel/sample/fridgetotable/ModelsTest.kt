@@ -16,7 +16,6 @@
 package com.embabel.sample.fridgetotable
 
 import com.embabel.agent.capabilities.CapabilityRegistry
-import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.embabel.common.ai.model.LlmMetadata
 import com.embabel.common.ai.model.ModelProvider
 import org.mockito.Mockito
@@ -40,7 +39,7 @@ class ModelsTest {
     private val choices = ModelChoices(chat = "a-hosted-model", detection = "qwen3-vl-4b", image = "not-on-the-server")
 
     private fun models(url: URI? = fornax.url, choices: ModelChoices = this.choices) =
-        Models(choices, CapabilityRegistry(listOf(FornaxCapabilities(fornax.url))), url)
+        Models(choices, CapabilityRegistry(listOf(fornax.capabilities())), url)
 
     @Test
     fun `a chosen model on the server is named with where it runs`() {
@@ -77,7 +76,7 @@ class ModelsTest {
 
     @Test
     fun `a hosted chat model is named with the provider Embabel's configuration gives it, and never as on the agent's GPU`() {
-        val hosted = Models(choices, CapabilityRegistry(listOf(FornaxCapabilities(fornax.url))), fornax.url) { if (it == "a-hosted-model") "a-provider" else null }
+        val hosted = Models(choices, CapabilityRegistry(listOf(fornax.capabilities())), fornax.url) { if (it == "a-hosted-model") "a-provider" else null }
 
         assertEquals("a-hosted-model, hosted by a-provider", hosted.forStep(Step.PLAN).named)
         assertEquals("another-model", hosted.named("another-model"))
@@ -88,18 +87,40 @@ class ModelsTest {
     fun `the application's own wiring finds a configured model's provider by the id it is chosen by`() {
         val llms = Mockito.mock(ModelProvider::class.java)
         Mockito.`when`(llms.listModels()).thenReturn(listOf(LlmMetadata.create("another-model", "other-provider"), LlmMetadata.create("a-hosted-model", "a-provider")))
-        val registry = CapabilityRegistry(listOf(FornaxCapabilities(fornax.url)))
+        val registry = CapabilityRegistry(listOf(fornax.capabilities()))
 
-        val wired = FridgeToTableApplication().models(choices, registry, fornax.url.toString(), llms)
+        val wired = FridgeToTableApplication().models(choices, registry, fornax.capabilities(), llms)
 
         assertEquals("a-hosted-model, hosted by a-provider", wired.forStep(Step.PLAN).named)
         assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", wired.named("kokoro"))
     }
 
     @Test
-    fun `models on another computer, or at no known address, are named so`() {
+    fun `models on another computer are named so`() {
         assertEquals("kokoro, on example.org", models(URI.create("http://example.org:54154")).named("kokoro"))
-        assertEquals("kokoro, on the Fornax4j server", models(null).named("kokoro"))
+        assertEquals("kokoro, on the Fornax4j server", models(URI.create("http://gpu_box:54154")).named("kokoro"), "a host Java can't parse")
+    }
+
+    @Test
+    fun `models run in-process are on the agent's own GPU, as on a server on its own machine`() {
+        assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", models(url = null).named("kokoro"))
+        assertEquals(Models.Choice("qwen3-vl-4b", "qwen3-vl-4b, on the agent's own GPU", null), models(url = null).forStep(Step.FIND))
+    }
+
+    @Test
+    fun `in-process, a chosen model not on disk is used, as it is downloaded on its first use`() {
+        assertEquals(
+            Models.Choice("not-on-the-server", "not-on-the-server, on the agent's own GPU", null),
+            models(url = null).forStep(Step.DRAW),
+        )
+    }
+
+    @Test
+    fun `in-process, a step with no model chosen and none on disk says so`() {
+        fornax.close()
+        fornax = StubFornax(models = emptyMap())
+
+        assertEquals("there is no rerank model downloaded on this machine", models(url = null).forStep(Step.TIPS).whyNot)
     }
 
     @Test
