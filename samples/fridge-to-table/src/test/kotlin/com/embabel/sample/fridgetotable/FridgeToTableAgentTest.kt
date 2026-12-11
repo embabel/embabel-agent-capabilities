@@ -178,6 +178,16 @@ class FridgeToTableAgentTest {
     }
 
     @Test
+    fun `plain ignores Walter's voice, and Walter with no voice set asks for the default`() {
+        agent(speaking = SpeechChoices(Persona.PLAIN, walterVoice = "am_test")).readAloud(omelette, eggsAndSpinach, FakeOperationContext())
+        assertFalse("\"voice\"" in fornax.bodies.getValue("/v1/audio/speech"))
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+        agent(speaking = SpeechChoices(Persona.WALTER)).readAloud(omelette, eggsAndSpinach, context)
+        assertFalse("\"voice\"" in fornax.bodies.getValue("/v1/audio/speech"))
+    }
+
+    @Test
     fun `as Walter, the chat model writes his words from the recipe, and he says them in his voice`() {
         val context = FakeOperationContext()
         context.expectResponse(walterSays)
