@@ -130,6 +130,14 @@ class RunsTest {
     }
 
     @Test
+    fun `a run that stops after the meal for no known reason says the picture wasn't drawn`() {
+        val page = Page().also { Run().apply { meal(soup); failed(null) }.subscribe(it) }
+
+        assertEquals(2, page.events.size, "${page.events}")
+        assertTrue("event:pictureFailed" in page.events[1] && "The picture wasn't drawn" in page.events[1], page.events[1])
+    }
+
+    @Test
     fun `a run that stops before its meal has failed, and says why, or that it made none`() {
         val page = Page().also { Run().apply { failed(null) }.subscribe(it) }
 

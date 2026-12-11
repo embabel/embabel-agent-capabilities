@@ -15,6 +15,10 @@ describe('StepList', () => {
     expect(shown.every((each) => each.dataset.state === 'waiting')).toBe(true)
   })
 
+  it('lists the picture last, as it is drawn after the recipe is read aloud', () => {
+    expect(STEPS.map((each) => each.step).slice(-2)).toEqual(['readAloud', 'drawDish'])
+  })
+
   it('names the model a step will use, and once done, what it did', () => {
     const { container } = render(
       <StepList
