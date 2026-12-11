@@ -6,7 +6,14 @@ Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and s
 Table finds the ingredients, plans a recipe, reads it aloud and draws the dish. One
 [Embabel](https://github.com/embabel/embabel-agent) agent does it, using every capability in this library.
 
-![Fridge to Table on a phone: the results page, with the steps, each naming its model, then the marked photos, the recipe, the dish and its reading](screenshot.jpg)
+<!-- demo video -->
+
+<p>
+  <img src="results.jpg" alt="Fridge to Table on a phone: what's in the fridge, marked in the photo, with Walter's first line and the one thing that isn't food" width="270">
+  <img src="results-dish.jpg" alt="The recipe's tips, the drawn dish, and Walter reading the recipe aloud" width="270">
+</p>
+
+A real run, recorded on a Galaxy phone against Fornax4j on the agent's GPU; recipe by OpenAI.
 
 ## What it does
 
@@ -243,6 +250,8 @@ FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fri
 
 ## Credits
 
+- The screenshots and the demo video above are of a real run, recorded on a Galaxy phone against Fornax4j on the agent's
+  GPU, with the recipe written by OpenAI.
 - The fridge photo, [`fridge.jpg`](src/test/resources/fridge.jpg), was made for this sample with FLUX.2 [klein] 4B
   (`flux2-klein`) on Fornax4j.
 - [`fridge-turned.jpg`](src/test/resources/fridge-turned.jpg) is `fridge.jpg` stored on its side, with the EXIF tag
