@@ -36,9 +36,45 @@ try {
   await page.locator('audio').waitFor()
   if (screenshot) await page.screenshot({ path: screenshot, fullPage: true })
   console.log('The page planned a meal')
+  await clearOfSystemBars(page)
+  console.log('The page keeps clear of the system bars')
 } catch (e) {
   console.error(`What the page shows:\n${await page.locator('body').innerText()}`)
   throw e
 } finally {
   await browser.close()
+}
+
+/**
+ * Edge to edge, as in the Android app, the page runs under the system bars and the browser reports their insets: the
+ * toolbar, the cards and the end of the page keep clear of them, and the items in a list are moved in once, not twice.
+ */
+async function clearOfSystemBars(page) {
+  const insets = { top: 40, bottom: 32, left: 24, right: 16 }
+  const where = () => page.evaluate(async () => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+    const content = document.querySelector('ion-content')
+    await content.scrollToBottom(0)
+    const cards = document.querySelectorAll('ion-card')
+    return {
+      title: box('ion-header ion-title').top,
+      card: box('ion-card').left,
+      cardRight: innerWidth - box('ion-card').right,
+      step: box('[data-step="findIngredients"] ion-label').left,
+      end: innerHeight - cards[cards.length - 1].getBoundingClientRect().bottom,
+    }
+  })
+  const before = await where()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets })
+  await page.waitForTimeout(300)
+  const after = await where()
+  const expect = (what, moved, by) => {
+    if (Math.abs(moved - by) > 1) throw new Error(`${what} moved ${moved}px for the insets, not ${by}px`)
+  }
+  expect('The title', after.title - before.title, insets.top)
+  expect("A card's left side", after.card - before.card, insets.left)
+  expect("A card's right side", after.cardRight - before.cardRight, insets.right)
+  expect("A step's label", after.step - before.step, insets.left)
+  expect('The end of the page', after.end - before.end, insets.bottom)
 }

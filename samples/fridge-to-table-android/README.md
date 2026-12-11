@@ -90,6 +90,17 @@ The sample has no login. Expose it only to your own devices.
 - The voice note is recorded by the page, as in a browser. Android asks for the microphone the first time.
 - The app asks for the camera, the microphone and the internet, nothing else. (Capacitor also uses
   `MODIFY_AUDIO_SETTINGS` with the microphone, a permission Android grants without asking.)
+- Edge to edge: the app draws under the status and navigation bars, and the page keeps its content clear of them. Three
+  parts make that work. The page's viewport meta has `viewport-fit=cover`, which says the page handles the insets
+  itself; without it Capacitor keeps the whole WebView out from under the bars, and the insets are zero. Capacitor's
+  built-in `SystemBars` plugin passes the window's insets to the WebView: on Android System WebView 140 or later, with
+  `viewport-fit=cover`, the page fills the screen and `env(safe-area-inset-*)` holds the bars' sizes; on an older
+  WebView, which reports them wrongly, Capacitor pads the WebView itself and the insets are zero.
+  `capacitor.config.json` sets it to `insetsHandling: "css"`, so it also writes the insets into the page as
+  `--safe-area-inset-*`, which Ionic reads before `env()`, and sets them again whenever they change, as when the phone
+  moves to another display; `initialViewportFitValueHint: "cover"` saves a jump at launch. Last, the page pads for them:
+  Ionic pads the header's toolbar for the top inset and its toolbars and items for the sides, and the page's `app.css`
+  pads the content's foot and sides, which Ionic leaves to the page.
 
 `android/` is Capacitor's Android project, as `npx cap add android` made it, with these changes:
 
@@ -97,5 +108,6 @@ The sample has no login. Expose it only to your own devices.
 - `AndroidManifest.xml` asks for the camera and the microphone, and uses `res/xml/network_security_config.xml`.
 - The Google services plugin and Capacitor's example tests are left out.
 
-The page's tests (`npm test` in `samples/fridge-to-table/web`) cover the app's paths, with Capacitor stood in for. The
+The page's tests (`npm test` in `samples/fridge-to-table/web`) cover the app's paths, with Capacitor stood in for, and
+the edge-to-edge settings; the page's browser test checks it keeps clear of the bars, given insets. The
 sample's `mvn verify` checks which origins may call the API. Gradle is not part of the Maven build.

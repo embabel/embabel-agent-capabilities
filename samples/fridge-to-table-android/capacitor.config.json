@@ -4,5 +4,11 @@
   "webDir": "../fridge-to-table/src/main/resources/static",
   "android": {
     "allowMixedContent": true
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
   }
 }
