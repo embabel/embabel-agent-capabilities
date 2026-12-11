@@ -165,6 +165,37 @@ describe('RecordButton', () => {
     expect(mic.track.stop).toHaveBeenCalled()
   })
 
+  it('still records, stopping on a tap or at its longest, when Web Audio fails to start', async () => {
+    const mic = microphone()
+    vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+      createMediaStreamSource() { throw new Error('Not allowed') }
+    })
+    const onRecorded = vi.fn()
+    const { container } = render(<RecordButton onRecorded={onRecorded} />)
+    await tap(container)
+    await mic.open()
+    expect(button(container).textContent).toBe('Listening… tap to stop')
+    expect(audio.closed).toBe(1)
+
+    await wait(MAX_MS)
+
+    expect(onRecorded).toHaveBeenCalledTimes(1)
+    expect(mic.track.stop).toHaveBeenCalled()
+  })
+
+  it('says so plainly, and releases the microphone, when the browser can\'t record it', async () => {
+    const { track, open } = microphone()
+    vi.stubGlobal('MediaRecorder', class { constructor() { throw new Error('No codec') } })
+    const { container } = render(<RecordButton onRecorded={vi.fn()} />)
+
+    await tap(container)
+    await open()
+
+    expect(container.querySelector('.problem').textContent).toBe("The microphone can't be recorded here: No codec")
+    expect(track.stop).toHaveBeenCalled()
+    expect(button(container).textContent).toBe('Tap to speak your request')
+  })
+
   it('records nothing when tapped again before the microphone opened, as when its permission is asked', async () => {
     const { track, open } = microphone()
     const onRecorded = vi.fn()

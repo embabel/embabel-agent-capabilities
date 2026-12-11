@@ -126,15 +126,23 @@ export default function RecordButton({ onRecorded, disabled }) {
 
 /**
  * The microphone's level, through Web Audio's AnalyserNode: read() is the RMS of its latest samples. Null where the
- * browser has no Web Audio; the recording then stops only on a tap or at its longest.
+ * browser has no Web Audio, or it fails to start (as with too many audio contexts open); the recording then stops only
+ * on a tap or at its longest, rather than failing with the microphone left open.
  */
 function listen(stream) {
   const Context = window.AudioContext ?? window.webkitAudioContext
   if (!Context) return null
-  const context = new Context()
-  const analyser = context.createAnalyser()
-  analyser.fftSize = 2048
-  context.createMediaStreamSource(stream).connect(analyser)
+  let context
+  let analyser
+  try {
+    context = new Context()
+    analyser = context.createAnalyser()
+    analyser.fftSize = 2048
+    context.createMediaStreamSource(stream).connect(analyser)
+  } catch {
+    context?.close?.()
+    return null
+  }
   // Started from a tap, so the browser lets it run; resume() in case it began suspended
   context.resume?.()
   const samples = new Float32Array(analyser.fftSize)

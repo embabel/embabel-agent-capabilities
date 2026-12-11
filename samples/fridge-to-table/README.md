@@ -13,7 +13,7 @@ action per step. Embabel plans their order from what each one takes and makes.
 
 | Step | Capability | Model |
 |---|---|---|
-| `transcribeRequest`: write down the voice note (skipped when the request is typed) | `Transcription` | `whisper-base.en` |
+| `transcribeRequest`: write down the voice note (skipped when the request is typed, or nothing is asked) | `Transcription` | `whisper-base.en` |
 | `findIngredients`: find the ingredients, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |

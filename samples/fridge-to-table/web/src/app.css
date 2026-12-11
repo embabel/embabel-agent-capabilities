@@ -89,9 +89,9 @@ ion-button[expand='block'] { --padding-top: 14px; --padding-bottom: 14px; min-he
 /* The photo row's icon sits by its label, not at Ionic's 32px list keyline */
 .photo-picker ion-icon[slot='start'] { margin-inline-end: 16px; }
 
-/* The request's placeholder is plainly a hint: smaller, slanted and lighter than what is typed */
 /* Under the request: with nothing asked, the meal is planned from the fridge alone */
 .nothing-asked { margin: 0 16px 12px; font-size: 0.875rem; color: var(--ion-color-medium); }
+/* The request's placeholder is plainly a hint: smaller, slanted and lighter than what is typed */
 ion-textarea.request { --placeholder-font-style: italic; --placeholder-color: var(--ion-color-medium); --placeholder-opacity: 1; }
 ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 
