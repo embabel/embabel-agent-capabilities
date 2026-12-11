@@ -1,6 +1,6 @@
 // Drives the page in a headless browser, at a phone's size: photos from a file (three taken, one removed), a typed
 // request, then the results page: the meal, with the marked photos swiped through by touch, its picture and the
-// spoken recipe, which plays by itself; then back to a fresh start.
+// spoken recipe, which plays by itself; then back to a fresh start, its kitchen picture clear of the system bars.
 // Run by MealControllerTest, which starts the app against a stub Fornax4j server:
 //   node e2e/browser.mjs <app url> <photo> <screenshot.png>
 // The browser is the Chrome or Chromium already installed (CHROME_PATH to choose one); nothing is downloaded.
@@ -8,6 +8,8 @@ import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 const [url, photo, screenshot] = process.argv.slice(2)
+/** The system bars' insets the browser is given, edge to edge (clearOfSystemBars). */
+const INSETS = { top: 40, bottom: 32, left: 24, right: 16 }
 /** The page that shows: Ionic's router outlet keeps the start in the page, hidden, under the results. */
 const SHOWN = 'ion-router-outlet > .ion-page:not(.ion-page-hidden)'
 const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
@@ -62,11 +64,39 @@ try {
   if (await page.locator(`${SHOWN} ion-textarea textarea`).inputValue() !== '') throw new Error('The request is still there')
   if (await page.evaluate(() => [...document.querySelectorAll('audio')].some((audio) => !audio.paused))) throw new Error('The recipe still plays')
   console.log('Back at a fresh start')
+  await headerClearOfSystemBars(page)
+  console.log("The start's kitchen picture keeps clear of the system bars")
 } catch (e) {
   console.error(`What the page shows:\n${await page.locator('body').innerText()}`)
   throw e
 } finally {
   await browser.close()
+}
+
+/**
+ * At the start, still under the system bars' insets (clearOfSystemBars), the kitchen picture is below the toolbar and
+ * as wide as the photo list under it, both kept in from the sides by the insets and the list's own margin.
+ */
+async function headerClearOfSystemBars(page) {
+  const at = await page.evaluate((shown) => {
+    const start = document.querySelector(shown)
+    const box = (selector) => start.querySelector(selector).getBoundingClientRect()
+    const header = box('img.start-header')
+    const list = box('ion-list')
+    return {
+      header: { top: header.top, left: header.left, right: innerWidth - header.right, width: header.width, height: header.height },
+      list: { left: list.left, right: innerWidth - list.right },
+      toolbar: box('ion-header ion-toolbar').bottom,
+      loaded: start.querySelector('img.start-header').naturalWidth,
+    }
+  }, SHOWN)
+  if (at.loaded === 0) throw new Error("The start's kitchen picture didn't load")
+  if (at.header.top < at.toolbar - 1) throw new Error(`The kitchen picture is under the toolbar: ${JSON.stringify(at)}`)
+  if (Math.abs(at.header.left - at.list.left) > 1 || Math.abs(at.header.right - at.list.right) > 1)
+    throw new Error(`The kitchen picture isn't as wide as the photo list: ${JSON.stringify(at)}`)
+  if (at.header.left < INSETS.left + 16 - 1 || at.header.right < INSETS.right + 16 - 1)
+    throw new Error(`The kitchen picture runs under the side bars: ${JSON.stringify(at)}`)
+  if (Math.abs(at.header.width / at.header.height - 2) > 0.02) throw new Error(`The kitchen picture is out of shape: ${JSON.stringify(at)}`)
 }
 
 async function expectCount(selector, count) {
@@ -106,7 +136,7 @@ async function swipesToTheNextPhoto(page) {
  * toolbar, the cards and the end of the page keep clear of them, and the items in a list are moved in once, not twice.
  */
 async function clearOfSystemBars(page) {
-  const insets = { top: 40, bottom: 32, left: 24, right: 16 }
+  const insets = INSETS
   const where = () => page.evaluate(async (shown) => {
     const results = document.querySelector(shown)
     const box = (selector) => results.querySelector(selector).getBoundingClientRect()

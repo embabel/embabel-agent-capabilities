@@ -16,7 +16,10 @@
     </style>
 
 
+    <!-- The splash: from Android 12 the system's own, the launcher icon on cream; before it, drawable/splash -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
 </resources>

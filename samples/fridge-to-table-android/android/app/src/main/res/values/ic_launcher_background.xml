@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- The terracotta of the icon's square, behind its fork and leaf (the adaptive icon's foreground) -->
+    <color name="ic_launcher_background">#DE673B</color>
 </resources>

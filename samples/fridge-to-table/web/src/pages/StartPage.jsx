@@ -7,9 +7,10 @@ import PhotoPicker from '../components/PhotoPicker.jsx'
 import PhotoThumbnails from '../components/PhotoThumbnails.jsx'
 import ServerScreen from '../components/ServerScreen.jsx'
 import { isNative } from '../lib/server.js'
+import header from '../start-header.webp'
 
 /**
- * The start: the photos, what the person would like, and Plan a meal, which goes to the results page. In the Android
+ * The start: a kitchen picture, then the photos, what the person would like, and Plan a meal, which goes to the results page. In the Android
  * app it asks for the server's address first, and changes it from the toolbar.
  *
  * @param start the photos, request and voice note being made ready, and their setters (App's useStart)
@@ -56,6 +57,8 @@ export default function StartPage({ start, maxPhotos, server, onPlan }) {
           )
           : (
             <>
+              {/* Decorative: the page says what it is in its title */}
+              <img className="start-header" src={header} alt="" width="768" height="384" />
               <IonList inset>
                 <PhotoPicker count={photos.length} max={maxPhotos} onPhoto={addPhoto} />
                 <PhotoThumbnails photos={photos} onRemove={removePhoto} />

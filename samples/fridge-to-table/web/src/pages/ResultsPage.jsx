@@ -9,10 +9,11 @@ import RecipeCard from '../components/RecipeCard.jsx'
 import DishPictureCard from '../components/DishPictureCard.jsx'
 import { Narration } from '../components/Narration.jsx'
 import { mediaUrl } from '../lib/api.js'
+import emptyFridge from '../fridge-empty.webp'
 
 /**
- * A run, on its own page: the steps as they go, then the meal: Walter's first line, the marked photos, the recipe, the
- * dish's picture (a spinner until it comes) and the spoken recipe. The toolbar's back button, or the phone's, goes back
+ * A run, on its own page: the steps as they go, then the meal: Walter's first line, the marked photos (under an empty
+ * fridge when no food was found), the recipe, the dish's picture (a spinner until it comes) and the spoken recipe. The toolbar's back button, or the phone's, goes back
  * to a fresh start (App).
  *
  * @param run the run being followed: { steps, meal, picture, pictureFailure, problem }; its steps are null until a run
@@ -53,6 +54,8 @@ function MealView({ meal, picture, pictureFailure, narrator }) {
           <IonCardTitle>In your fridge</IonCardTitle>
         </IonCardHeader>
         <IonCardContent>
+          {/* Decorative: the note under the photos says no ingredients were found */}
+          {noFood(ingredients) && <img className="fridge-empty" src={emptyFridge} alt="" />}
           <MarkedPhotos meal={meal} />
           <p><IonNote>{ingredients.note}</IonNote></p>
         </IonCardContent>
@@ -71,6 +74,13 @@ function MealView({ meal, picture, pictureFailure, narrator }) {
     </>
   )
 }
+
+/**
+ * Whether the photos were looked at and no food was found in any of them. Found counts only what is kept as an
+ * ingredient, so a photo with things in it that aren't food is, for this, as empty as a bare shelf. When the step
+ * couldn't run, nothing is known, and this is false.
+ */
+export const noFood = (ingredients) => ingredients.ran === true && ingredients.photos.every((photo) => photo.found.length === 0)
 
 /**
  * The photos with the ingredients found in each marked, side by side in a row that is swiped (or scrolled) from one

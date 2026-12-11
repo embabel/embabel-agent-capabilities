@@ -1,3 +1,5 @@
+<img src="logo.png" alt="" width="96" height="96">
+
 # Fridge to Table
 
 Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and say or type what you'd like. Fridge to
@@ -28,7 +30,7 @@ step says so and the rest carry on. Without an image model, for example, the rec
 
 The picture is the slowest step, so it comes last: `drawDish` takes the meal (everything else the run made), so
 Embabel plans it after the recipe is read aloud. The page shows the meal as soon as it is ready, with a card for the
-picture that fills in when the picture comes. A picture that fails says why in that card, and the meal stands.
+picture that fills in when the picture comes: until then, a spinner over a drawing of a cook at work. A picture that fails says why in that card, and the meal stands.
 
 One photo rarely shows the whole fridge, so a run takes up to four, added one at a time. Each shows as a thumbnail
 with a button that removes it. Each photo is looked at on its own, and the ingredients are then merged: names that
@@ -57,7 +59,8 @@ couldn't place the food), when it is round the same place as one before it (the 
 the model scores it low (`qwen3-vl-4b` gives no score). A photo a phone stored on its side is turned the way up it is
 shown as it arrives (`Media.upright()`), so the boxes, the marked photo and the photo the page shows agree. The count
 in "3 ingredients found" is of the kinds of food whose boxes are kept, merged across the photos: two carrots are one
-ingredient.
+ingredient. When the photos were looked at and no food was kept in any of them, the page shows an empty fridge above
+them.
 
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
@@ -179,6 +182,7 @@ the build steps.
 mvn -pl samples/fridge-to-table -am verify          # each action, and the API, against a stub Fornax4j server
 cd samples/fridge-to-table/web && npm test          # the step list, the photos, the boxes, following a run, the
                                                     # results page and going back, the reading that plays by itself,
+                                                    # the start's picture, the cook under the spinner, the empty fridge,
                                                     # the WAV encoding and the Android app's paths: server address and its test, camera
 ```
 
@@ -215,6 +219,11 @@ FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fri
 - The cooking notes were written for this sample.
 - The page's background picture, [`kitchen.webp`](web/src/kitchen.webp), was made for this sample with FLUX.2 [klein]
   4B (`flux2-klein`) on Fornax4j.
+- The app's icon (a fork and a leaf on terracotta), used for the [logo](logo.png) above, the Android app's launcher
+  icon and its splash screen, was made for this sample with Z-Image Turbo (`z-image-turbo`) on Fornax4j, as were the
+  start's kitchen picture, [`start-header.webp`](web/src/start-header.webp), the cook drawing shown while the dish's
+  picture is drawn, [`drawing-dish.webp`](web/src/drawing-dish.webp), and the empty fridge shown when no food is found,
+  [`fridge-empty.webp`](web/src/fridge-empty.webp).
 - The page follows Ionic's own React starter ([ionic-team/starters](https://github.com/ionic-team/starters),
   `react-vite`, MIT licence) for its use of Ionic: Ionic's palette and dark palette, a plain toolbar with a large title
   on iOS, and Ionic's lists, cards and round buttons. The warm off-white page, the terracotta primary colour, the warm
