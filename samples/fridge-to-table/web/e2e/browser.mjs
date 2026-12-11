@@ -1,5 +1,5 @@
-// Drives the page in a headless browser, at a phone's size: a photo from a file, a typed request, then the meal and
-// its picture.
+// Drives the page in a headless browser, at a phone's size: photos from a file (three taken, one removed), a typed
+// request, then the meal, with the marked photos swiped through by touch, and its picture.
 // Run by MealControllerTest, which starts the app against a stub Fornax4j server:
 //   node e2e/browser.mjs <app url> <photo> <screenshot.png>
 // The browser is the Chrome or Chromium already installed (CHROME_PATH to choose one); nothing is downloaded.
@@ -19,7 +19,11 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, devi
 page.on('console', (message) => message.type() === 'error' && console.error(`The page: ${message.text()}`))
 try {
   await page.goto(url)
-  await page.setInputFiles('input[type=file]', photo)
+  // The same file three times: three photos, each its own thumbnail; then the second goes
+  for (let i = 0; i < 3; i++) await page.setInputFiles('input[type=file]', photo)
+  await expectCount('.thumbnails img', 3)
+  await page.locator('.thumbnails .remove').nth(1).click()
+  await expectCount('.thumbnails img', 2)
   await page.locator('ion-textarea textarea').fill('Something quick and vegetarian')
   await page.getByText('Plan a meal').click()
 
@@ -28,15 +32,18 @@ try {
     const shown = await page.locator(selector).first().textContent()
     if (!shown.includes(text)) throw new Error(`${selector} shows "${shown}", not "${text}"`)
   }
-  await expect('[data-step="findIngredients"]', '2 ingredients found by qwen3-vl-4b, on the agent\'s own GPU')
+  // The stub finds the same two ingredients in each photo
+  await expect('[data-step="findIngredients"]', '2 ingredients found in 2 photos by qwen3-vl-4b, on the agent\'s own GPU')
   await expect('[data-step="transcribeRequest"]', 'Typed, so there was nothing to write down')
   // The picture follows the meal, into the card kept for it
   await page.locator('.dish-card img.dish').waitFor()
   await expect('[data-step="drawDish"]', 'Dish drawn by z-image-turbo')
   await page.getByText('Spinach and cheddar omelette').waitFor()
-  const boxes = await page.locator('.marked .box').count()
-  if (boxes !== 2) throw new Error(`${boxes} boxes, not 2`)
+  await expectCount('.marked-row figure.marked', 2)
+  await expectCount('.marked .box', 4)
   await page.locator('audio').waitFor()
+  await swipesToTheNextPhoto(page)
+  console.log('The marked photos swipe by touch')
   if (screenshot) await page.screenshot({ path: screenshot, fullPage: true })
   console.log('The page planned a meal')
   await clearOfSystemBars(page)
@@ -46,6 +53,38 @@ try {
   throw e
 } finally {
   await browser.close()
+}
+
+async function expectCount(selector, count) {
+  const shown = await page.locator(selector).count()
+  if (shown !== count) throw new Error(`${shown} of ${selector}, not ${count}`)
+}
+
+/** A touch swipe to the left over the marked photos moves the row on, and it comes to rest with the second photo whole. */
+async function swipesToTheNextPhoto(page) {
+  const row = page.locator('.marked-row')
+  await row.scrollIntoViewIfNeeded()
+  const where = await row.boundingBox()
+  // A finger put down at the right of the row and drawn to the left, as touch events: what the WebView gets
+  const cdp = await page.context().newCDPSession(page)
+  const y = where.y + where.height / 2
+  const from = where.x + where.width * 0.8
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y }] })
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from - i * where.width * 0.06, y }] })
+    await page.waitForTimeout(16)
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(600) // the snap's own scroll
+  const rest = await row.evaluate((element) => {
+    const shown = element.getBoundingClientRect()
+    const second = element.children[1].getBoundingClientRect()
+    return { scrolled: element.scrollLeft, second: { left: second.left - shown.left, right: shown.right - second.right } }
+  })
+  if (rest.scrolled === 0) throw new Error('The row of marked photos did not move for a swipe')
+  if (rest.second.left < -2 || rest.second.right < -2)
+    throw new Error(`The row came to rest with the second photo cut off: ${JSON.stringify(rest.second)}px inside the row`)
+  await row.evaluate((element) => { element.scrollLeft = 0 })
 }
 
 /**
@@ -63,6 +102,8 @@ async function clearOfSystemBars(page) {
       title: box('ion-header ion-title').top,
       card: box('ion-card').left,
       cardRight: innerWidth - box('ion-card').right,
+      row: box('.marked-row').left,
+      rowRight: innerWidth - box('.marked-row').right,
       step: box('[data-step="findIngredients"] ion-label').left,
       end: innerHeight - cards[cards.length - 1].getBoundingClientRect().bottom,
     }
@@ -78,6 +119,8 @@ async function clearOfSystemBars(page) {
   expect('The title', after.title - before.title, insets.top)
   expect("A card's left side", after.card - before.card, insets.left)
   expect("A card's right side", after.cardRight - before.cardRight, insets.right)
+  expect("The marked photos' left side", after.row - before.row, insets.left)
+  expect("The marked photos' right side", after.rowRight - before.rowRight, insets.right)
   expect("A step's label", after.step - before.step, insets.left)
   expect('The end of the page', after.end - before.end, insets.bottom)
 }

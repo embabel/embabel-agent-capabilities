@@ -25,6 +25,7 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.awt.Color
 import java.io.ByteArrayInputStream
@@ -80,32 +81,103 @@ class MealControllerTest {
         assertEquals("Typed", meal["request"]["note"].asString())
         assertEquals("Typed, so there was nothing to write down", finalSteps.getValue("transcribeRequest")["note"].asString())
         assertEquals("Spinach and cheddar omelette", meal["recipe"]["recipe"]["title"].asString())
-        assertEquals(2, meal["ingredients"]["found"].size())
+        val photos = meal["ingredients"]["photos"]
+        assertEquals(1, photos.size())
+        assertEquals(2, photos[0]["found"].size())
+        assertEquals(listOf(photos[0]["photoId"].asString()), meal["photoIds"].values().map { it.asString() })
         assertFalse(meal.has("picture"), "$meal")
         val picture = events.last().also { assertEquals("picture", it.name) }.json
         assertEquals("image/png", client.media(picture["id"].asString()))
         assertEquals("Dish drawn by z-image-turbo, ${Models.ON_THE_AGENTS_GPU}", picture["note"].asString())
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
         assertEquals(StubFornax.WALTER_INTRO, meal["audio"]["intro"].asString())   // Walter, as the app's settings have it
-        assertEquals("image/png", client.media(meal["photoId"].asString()))
+        assertEquals("image/png", client.media(photos[0]["photoId"].asString()))
+        assertEquals("image/png", client.media(photos[0]["markedPhotoId"].asString()))
+    }
+
+    @Test
+    fun `several photos are each looked at and marked, and the step says how many photos and ingredients`() {
+        val run = client.start(photo = StubFornax.PICTURE to "image/png", request = "Soup", more = List(3) { StubFornax.PICTURE to "image/png" })
+        val events = client.events(run)
+
+        val find = events.last { it.name == "step" && it.json["step"].asString() == "findIngredients" }.json
+        // The stub finds the same two ingredients in each photo: two kinds in all
+        assertEquals("2 ingredients found in 4 photos by qwen3-vl-4b, on the agent's own GPU", find["note"].asString())
+        val meal = events.single { it.name == "meal" }.json
+        val photos = meal["ingredients"]["photos"].values()
+        assertEquals(4, photos.size)
+        assertEquals(photos.map { it["photoId"].asString() }, meal["photoIds"].values().map { it.asString() })
+        assertEquals(4, photos.map { it["photoId"].asString() }.distinct().size)
+        for (photo in photos) {
+            assertEquals(2, photo["found"].size())
+            assertEquals("image/png", client.media(photo["markedPhotoId"].asString()))
+        }
+    }
+
+    @Test
+    fun `four big photos from a phone are taken together, though they come to more than one photo's share`() {
+        // 4 x 8 MB, as a phone's camera gives: each under the file limit, and together over a single photo's share
+        val big = StubFornax.PICTURE.copyOf(8 * 1024 * 1024) to "image/png"
+
+        assertEquals(202, client.startStatus(photo = big, request = "Soup", more = List(3) { big }))
+    }
+
+    @Test
+    fun `more than four photos are refused, saying so`() {
+        val five = List(4) { StubFornax.PICTURE to "image/png" }
+
+        assertEquals(400, client.startStatus(photo = StubFornax.PICTURE to "image/png", request = "Soup", more = five))
+        assertEquals("At most 4 photos, not 5", client.refusal(photo = StubFornax.PICTURE to "image/png", request = "Soup", more = five))
+    }
+
+    @Test
+    fun `a run with no photo is refused`() {
+        assertEquals(400, client.startStatusWithNoPhoto(request = "Soup"))
+    }
+
+    @Test
+    fun `among several photos, the one that is refused is named`() {
+        assertEquals(
+            "The photo (2 of 2) is empty",
+            client.refusal(photo = StubFornax.PICTURE to "image/png", request = "Soup", more = listOf(ByteArray(0) to "image/png")),
+        )
     }
 
     @Test
     fun `a phone photo stored on its side is turned the way up it is shown, before anything else sees it`() {
         val turned = checkNotNull(javaClass.getResource("/fridge-turned.jpg")).readBytes()
-        val plain = ImageIO.read(checkNotNull(javaClass.getResource("/fridge.jpg")))
 
         val meal = client.events(client.start(photo = turned to "image/jpeg", request = "Soup")).single { it.name == "meal" }.json
 
-        val served = ImageIO.read(ByteArrayInputStream(client.mediaBytes(meal["photoId"].asString())))
-        assertEquals(plain.width to plain.height, served.width to served.height)
+        assertUpright(meal, 0)
+    }
+
+    @Test
+    fun `among several photos, each one stored on its side is turned the way up it is shown`() {
+        val plain = checkNotNull(javaClass.getResource("/fridge.jpg")).readBytes()
+        val turned = checkNotNull(javaClass.getResource("/fridge-turned.jpg")).readBytes()
+
+        val meal = client.events(
+            client.start(photo = plain to "image/jpeg", request = "Soup", more = listOf(turned to "image/jpeg", turned to "image/jpeg")),
+        ).single { it.name == "meal" }.json
+
+        for (i in 0..2) assertUpright(meal, i)
+    }
+
+    /** The meal's [i]th photo, as served and as marked, is the upright fridge photo. */
+    private fun assertUpright(meal: JsonNode, i: Int) {
+        val plain = ImageIO.read(checkNotNull(javaClass.getResource("/fridge.jpg")))
+        val photo = meal["ingredients"]["photos"][i]
+        assertEquals(meal["photoIds"][i].asString(), photo["photoId"].asString())
+        val served = ImageIO.read(ByteArrayInputStream(client.mediaBytes(photo["photoId"].asString())))
+        assertEquals(plain.width to plain.height, served.width to served.height, "photo ${i + 1}")
         for ((x, y) in listOf(100 to 100, 900 to 100, 100 to 600, 900 to 600, 730 to 560)) {
             val want = Color(plain.getRGB(x, y))
             val got = Color(served.getRGB(x, y))
-            assertTrue(abs(want.red - got.red) + abs(want.green - got.green) + abs(want.blue - got.blue) < 60, "at ($x, $y): $want, served $got")
+            assertTrue(abs(want.red - got.red) + abs(want.green - got.green) + abs(want.blue - got.blue) < 60, "photo ${i + 1} at ($x, $y): $want, served $got")
         }
-        val marked = ImageIO.read(ByteArrayInputStream(client.mediaBytes(meal["ingredients"]["markedPhotoId"].asString())))
-        assertEquals(plain.width to plain.height, marked.width to marked.height, "the boxes are drawn on the upright photo")
+        val marked = ImageIO.read(ByteArrayInputStream(client.mediaBytes(photo["markedPhotoId"].asString())))
+        assertEquals(plain.width to plain.height, marked.width to marked.height, "the boxes are drawn on upright photo ${i + 1}")
     }
 
     @Test

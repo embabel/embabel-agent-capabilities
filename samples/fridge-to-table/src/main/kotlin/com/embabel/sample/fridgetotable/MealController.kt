@@ -40,8 +40,8 @@ import java.util.concurrent.CompletionException
 /**
  * The agent over HTTP.
  *
- * - `POST /api/runs` starts a run: a `photo` (PNG, JPEG, GIF or BMP), and a `voice` note (WAV) or a typed `request`.
- *   It answers `{"id": ...}` at once.
+ * - `POST /api/runs` starts a run: a `photo` (PNG, JPEG, GIF or BMP), up to [FridgePhotos.MAX] of them, and a `voice`
+ *   note (WAV) or a typed `request`. It answers `{"id": ...}` at once.
  * - `GET /api/runs/{id}/events` streams the run's progress ([Run]).
  * - `GET /api/media/{id}` serves a picture or a recording the run saved.
  */
@@ -58,14 +58,18 @@ class MealController(
 
     @PostMapping("/runs", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun start(
-        @RequestParam photo: MultipartFile,
+        @RequestParam("photo") photos: List<MultipartFile>,
         @RequestParam(required = false) voice: MultipartFile?,
         @RequestParam(required = false) request: String?,
     ): ResponseEntity<Map<String, String>> {
-        // Turned the way up it is shown, once, so the boxes found, the marked photo and the photo served all agree
-        val picture = media(photo, DetectionRequest.PICTURES, "photo").upright()
+        if (photos.size > FridgePhotos.MAX)
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "At most ${FridgePhotos.MAX} photos, not ${photos.size}")
+        // Each turned the way up it is shown, once, so the boxes found, the marked photo and the photo served all agree
+        val pictures = photos.mapIndexed { i, photo ->
+            media(photo, DetectionRequest.PICTURES, if (photos.size == 1) "photo" else "photo (${i + 1} of ${photos.size})").upright()
+        }
         val spoken = voice?.takeUnless(MultipartFile::isEmpty)?.let { media(it, setOf(Media.WAV), "voice note") }
-        val fridge = FridgePhoto(picture, store.save(picture).id)
+        val fridge = FridgePhotos(pictures.map { FridgePhoto(it, store.save(it).id) })
 
         val run = runs.start()
         val steps = models.bySteps()

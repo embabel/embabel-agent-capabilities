@@ -2,10 +2,10 @@
  * The photo with a labelled box over each ingredient found. Boxes are fractions of the photo's width and height,
  * so they sit in place at any size the photo is shown.
  */
-export default function BoxOverlay({ src, found }) {
+export default function BoxOverlay({ src, found, alt = 'The fridge photo, with the ingredients found marked' }) {
   return (
     <figure className="marked">
-      <img src={src} alt="The fridge photo, with the ingredients found marked" />
+      <img src={src} alt={alt} />
       {found.map(({ label, box }, i) => (
         <div
           key={i}

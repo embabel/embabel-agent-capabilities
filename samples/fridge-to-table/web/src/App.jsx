@@ -14,10 +14,16 @@ import RecipeCard from './components/RecipeCard.jsx'
 import DishPictureCard from './components/DishPictureCard.jsx'
 import RecordButton, { NOT_CAUGHT } from './components/RecordButton.jsx'
 import PhotoPicker from './components/PhotoPicker.jsx'
+import PhotoThumbnails from './components/PhotoThumbnails.jsx'
+
+/** The most photos one run takes, as the app allows. */
+const MAX_PHOTOS = 4
 import ServerScreen from './components/ServerScreen.jsx'
 
 export default function App() {
-  const [photo, setPhoto] = useState(null)
+  // The photos to plan from, each { id, file }: the id keeps a thumbnail's place as others are removed
+  const [photos, setPhotos] = useState([])
+  const nextPhotoId = useRef(0)
   const [voice, setVoice] = useState(null)
   // A recording was tried and gave nothing: the run waits for another try, or for something typed
   const [voiceFailed, setVoiceFailed] = useState(false)
@@ -34,11 +40,12 @@ export default function App() {
   const stopFollowing = useRef(() => {})
   // A run goes on until its picture comes, or doesn't, though the meal is shown before
   const running = steps !== null && problem === null && (meal === null || (picture === null && pictureFailure === null))
+  // A run that stopped with no meal (refused, or failed on the way): its photos stay, to be fixed and planned again
+  const failed = steps !== null && meal === null && problem !== null
   const askServer = isNative() && (server === null || changingServer)
   const nothingAsked = voice === null && !voiceFailed && request.trim() === ''
 
   useEffect(() => () => stopFollowing.current(), [])
-  const preview = usePreview(photo)
 
   async function recorded(recording) {
     setVoiceFailed(false)
@@ -50,10 +57,15 @@ export default function App() {
     }
   }
 
-  /** A new photo after a run starts a new one: the old run is no longer followed, and what was asked for it goes. */
+  /**
+   * Each photo is added to the ones before. A new photo after a run starts a new set: the old run is no longer
+   * followed, and its photos and what was asked for it go. After a failed run it is added, as before the run.
+   */
   function photographed(file) {
-    // Backing out of the file picker gives no photo: the last meal stays
-    if (file && steps !== null) {
+    // Backing out of the file picker gives no photo: the photos and the last meal stay
+    if (!file) return
+    const added = { id: nextPhotoId.current++, file }
+    if (steps !== null && !failed) {
       stopFollowing.current()
       setRequest('')
       setVoice(null)
@@ -61,8 +73,14 @@ export default function App() {
       setSteps(null)
       clearMeal()
       setProblem(null)
+      setPhotos([added])
+    } else {
+      if (failed) {
+        setSteps(null)
+        setProblem(null)
+      }
+      setPhotos((all) => (all.length < MAX_PHOTOS ? [...all, added] : all))
     }
-    setPhoto(file)
   }
 
   function clearMeal() {
@@ -86,7 +104,7 @@ export default function App() {
     let stopped = false
     stopFollowing.current = () => { stopped = true }
     try {
-      const id = await startRun({ photo, voice, request: request.trim() })
+      const id = await startRun({ photos: photos.map(({ file }) => file), voice, request: request.trim() })
       if (stopped) return
       stopFollowing.current = followRun(id, {
         onStep: (event) => setSteps((all) => ({ ...all, [event.step]: event })),
@@ -141,8 +159,15 @@ export default function App() {
           : (
             <>
               <IonList inset>
-                <PhotoPicker hasPhoto={photo !== null} onPhoto={photographed} />
-                {preview && !meal && <img className="preview" src={preview} alt="The photo to plan from" />}
+                {/* After a run, a photo starts a new set: the picker counts from none */}
+                <PhotoPicker count={steps === null || failed ? photos.length : 0} max={MAX_PHOTOS} onPhoto={photographed} />
+                {!meal && (
+                  <PhotoThumbnails
+                    photos={photos}
+                    disabled={running}
+                    onRemove={(id) => setPhotos((all) => all.filter((each) => each.id !== id))}
+                  />
+                )}
                 <IonItem>
                   <IonTextarea
                     className="request"
@@ -164,7 +189,7 @@ export default function App() {
                 {voice
                   ? <IonButton shape="round" fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
                   : <RecordButton onRecorded={recorded} onFailed={() => setVoiceFailed(true)} disabled={running} />}
-                <IonButton shape="round" expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
+                <IonButton shape="round" expand="block" disabled={photos.length === 0 || running} onClick={plan}>Plan a meal</IonButton>
               </div>
 
               {steps && <StepList steps={steps} />}
@@ -187,7 +212,7 @@ function MealView({ meal, picture, pictureFailure }) {
           <IonCardTitle>In your fridge</IonCardTitle>
         </IonCardHeader>
         <IonCardContent>
-          <BoxOverlay src={mediaUrl(meal.photoId)} found={ingredients.found} />
+          <MarkedPhotos meal={meal} />
           <p><IonNote>{ingredients.note}</IonNote></p>
         </IonCardContent>
       </IonCard>
@@ -204,14 +229,23 @@ function MealView({ meal, picture, pictureFailure }) {
   )
 }
 
-/** An object URL for the chosen photo, freed when it changes. */
-function usePreview(file) {
-  const [url, setUrl] = useState(null)
-  useEffect(() => {
-    if (!file) return setUrl(null)
-    const made = URL.createObjectURL(file)
-    setUrl(made)
-    return () => URL.revokeObjectURL(made)
-  }, [file])
-  return url
+/**
+ * The photos with the ingredients found in each marked, side by side in a row that is swiped (or scrolled) from one
+ * to the next and stops at each. A photo the detection step didn't get to has no boxes.
+ */
+function MarkedPhotos({ meal }) {
+  const { photoIds, ingredients } = meal
+  const several = photoIds.length > 1
+  return (
+    <div className={`marked-row${several ? ' several' : ''}`} role="group" aria-label={several ? 'The photos, swipe for the next' : undefined}>
+      {photoIds.map((id, i) => (
+        <BoxOverlay
+          key={id}
+          src={mediaUrl(id)}
+          found={ingredients.photos.find((each) => each.photoId === id)?.found ?? []}
+          alt={several ? `Photo ${i + 1} of ${photoIds.length}, with the ingredients found marked` : undefined}
+        />
+      ))}
+    </div>
+  )
 }

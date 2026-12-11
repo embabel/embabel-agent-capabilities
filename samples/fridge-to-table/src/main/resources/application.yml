@@ -12,7 +12,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 20MB
-      max-request-size: 25MB
+      max-request-size: 85MB   # four photos at the file limit, and a voice note
   autoconfigure:
     # The chat model comes from OpenAI itself, not an OpenAI-compatible server
     exclude: com.embabel.agent.autoconfigure.models.openai.custom.AgentOpenAiCustomAutoConfiguration

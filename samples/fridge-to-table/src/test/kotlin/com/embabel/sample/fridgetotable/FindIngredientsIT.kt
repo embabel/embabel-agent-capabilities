@@ -44,7 +44,7 @@ class FindIngredientsIT {
     @TempDir
     lateinit var media: Path
 
-    private fun found(photo: String): List<String> = ingredients(photo).found.map { it.label }
+    private fun found(photo: String): List<String> = ingredients(photo).photos.single().found.map { it.label }
 
     private fun ingredients(photo: String): Ingredients {
         val url = URI.create(System.getenv("FORNAX_URL"))
@@ -52,8 +52,8 @@ class FindIngredientsIT {
         val models = Models(ModelChoices(chat = "unused", detection = "qwen3-vl-4b"), CapabilityRegistry(listOf(fornax)), url)
         val agent = FridgeToTableAgent(fornax, fornax, fornax, fornax, fornax, DirectoryMediaStore(media), models, CookingNotes.bundled(), DishSettings(), SpeechChoices())
         val picture = Media(checkNotNull(javaClass.getResource("/$photo")).readBytes(), Media.JPEG)
-        val ingredients = agent.findIngredients(FridgePhoto(picture, photo))
-        println("$photo: ${ingredients.note}: ${ingredients.found.joinToString { "${it.label} ${it.box}" }}")
+        val ingredients = agent.findIngredients(FridgePhotos(listOf(FridgePhoto(picture, photo))))
+        println("$photo: ${ingredients.note}: ${ingredients.photos.single().found.joinToString { "${it.label} ${it.box}" }}")
         assertTrue(ingredients.ran, ingredients.note)
         return ingredients
     }
@@ -68,8 +68,8 @@ class FindIngredientsIT {
 
     @Test
     fun `the same photo stored on its side, as a phone stores it, has its boxes in the same places`() {
-        val plain = ingredients("fridge.jpg").found
-        val turned = ingredients("fridge-turned.jpg").found
+        val plain = ingredients("fridge.jpg").photos.single().found
+        val turned = ingredients("fridge-turned.jpg").photos.single().found
 
         for (food in listOf("egg", "lemon", "pepper")) {
             val want = plain.first { food in it.label }.box

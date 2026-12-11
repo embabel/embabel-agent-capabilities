@@ -116,19 +116,29 @@ describe('startRun', () => {
   it('answers the run id', async () => {
     answering(202, JSON.stringify({ id: 'run-1' }))
 
-    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).resolves.toBe('run-1')
+    await expect(startRun({ photos: [new Blob(['photo'])], request: 'Soup' })).resolves.toBe('run-1')
+  })
+
+  it('sends each photo as a photo part, in order', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))
+    vi.stubGlobal('fetch', fetch)
+
+    await startRun({ photos: [new File(['top'], 'top.jpg'), new File(['drawer'], 'drawer.jpg')], request: 'Soup' })
+
+    const sent = fetch.mock.calls[0][1].body.getAll('photo')
+    expect(await Promise.all(sent.map((each) => each.text()))).toEqual(['top', 'drawer'])
   })
 
   it("says why the app refused, in the app's words", async () => {
     answering(415, JSON.stringify({ status: 415, error: 'Unsupported Media Type', message: 'The photo is empty' }))
 
-    await expect(startRun({ photo: new Blob([]), request: 'Soup' })).rejects.toThrow("The run didn't start: The photo is empty")
+    await expect(startRun({ photos: [new Blob([])], request: 'Soup' })).rejects.toThrow("The run didn't start: The photo is empty")
   })
 
   it('shows the status and body when the refusal is not the app’s', async () => {
     answering(502, 'Bad Gateway')
 
-    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).rejects.toThrow("The run didn't start: 502 Bad Gateway")
+    await expect(startRun({ photos: [new Blob(['photo'])], request: 'Soup' })).rejects.toThrow("The run didn't start: 502 Bad Gateway")
   })
 })
 
@@ -145,7 +155,7 @@ describe('in the Android app', () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))
     vi.stubGlobal('fetch', fetch)
 
-    await startRun({ photo: new Blob(['photo']), request: 'Soup' })
+    await startRun({ photos: [new Blob(['photo'])], request: 'Soup' })
 
     expect(fetch.mock.calls[0][0]).toBe('https://kitchen.example.ts.net/api/runs')
   })
@@ -164,7 +174,7 @@ describe('in the Android app', () => {
     inTheApp()
     vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
 
-    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' }))
+    await expect(startRun({ photos: [new Blob(['photo'])], request: 'Soup' }))
       .rejects.toThrow("https://kitchen.example.ts.net didn't answer (Failed to fetch). Check the server address.")
   })
 })
@@ -175,7 +185,7 @@ describe('in a browser', () => {
   it("says the app didn't answer when the request fails", async () => {
     vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
 
-    await expect(startRun({ photo: new Blob(['photo']), request: 'Soup' })).rejects.toThrow("The app didn't answer: Failed to fetch")
+    await expect(startRun({ photos: [new Blob(['photo'])], request: 'Soup' })).rejects.toThrow("The app didn't answer: Failed to fetch")
   })
 
   it('fetches media relative to the page', () => {
