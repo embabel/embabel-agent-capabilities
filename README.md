@@ -40,8 +40,8 @@ embabel:
 </td></tr>
 </table>
 
-Run in-process on a laptop or for a single app. Use a server for a GPU box that several apps share, or to use the
-models already loaded in Fornax4j Studio. [Use](#use) has the setup for each.
+Run in-process to prototype on your own machine, for a single user, and with small models. Use a server for shared
+use, bigger models or a dedicated GPU box, or to use the models already loaded in Fornax4j Studio. [Use](#use) has the setup for each.
 
 ## What you can do
 
@@ -103,7 +103,7 @@ runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.14")   // or fo
 ```
 
 Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
-since `fornax-api` is built for it. The JVM lets Fornax4j load its native libraries only when told to. Start the application with
+since `fornax-api` is built for it ([Java 21 for server mode](https://github.com/embabel/embabel-agent-capabilities/issues/41) is planned). The JVM lets Fornax4j load its native libraries only when told to. Start the application with
 `--enable-native-access=ALL-UNNAMED`: in `java` itself, the Spring Boot plugin's `jvmArguments`, and Surefire's
 `argLine`, or as `Enable-Native-Access: ALL-UNNAMED` in an executable jar's manifest. The sample does all of these.
 
