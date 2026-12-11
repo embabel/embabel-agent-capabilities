@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 
 // Ionic's spinner, as a plain element that shows whether it was paused: jsdom doesn't run Ionic's own components
 vi.mock('@ionic/react', async (actual) => ({
@@ -34,6 +34,18 @@ describe('DishPictureCard', () => {
   it('holds the spinner still with reduced motion', () => {
     motion(true)
     const { container } = render(<DishPictureCard title="Soup" picture={null} failure={null} />)
+
+    expect(container.querySelector('.spinner').dataset.paused).toBe('true')
+  })
+
+  it('follows the reduced-motion setting as it changes', () => {
+    let changed
+    const query = { matches: false, addEventListener: (_, handler) => { changed = handler }, removeEventListener() {} }
+    vi.stubGlobal('matchMedia', () => query)
+    const { container } = render(<DishPictureCard title="Soup" picture={null} failure={null} />)
+    expect(container.querySelector('.spinner').dataset.paused).toBe('false')
+
+    act(() => { query.matches = true; changed() })
 
     expect(container.querySelector('.spinner').dataset.paused).toBe('true')
   })

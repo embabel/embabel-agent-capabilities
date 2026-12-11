@@ -212,6 +212,28 @@ describe('App', () => {
       expect(planButton(container).disabled).toBe(false)
     })
 
+    it('a new plan starts again with a spinner, not the last run\'s picture or failure', async () => {
+      const { container, send } = await planned()
+      await send('meal', meal)
+      await send('picture', { id: 'dish-1', note: 'Drawn by the image model' })
+      expect(container.querySelector('.dish-card img.dish')).not.toBeNull()
+
+      await act(async () => press(container, 'Plan a meal'))
+      expect(container.querySelector('.dish-card')).toBeNull()
+      await send('meal', meal)
+
+      expect(container.querySelector('.dish-card .dish-drawing ion-spinner')).not.toBeNull()
+      expect(container.querySelector('.dish-card img')).toBeNull()
+      expect(planButton(container).disabled).toBe(true)
+
+      await send('pictureFailed', { message: 'No picture: it broke' })
+      await act(async () => press(container, 'Plan a meal'))
+      await send('meal', meal)
+
+      expect(container.querySelector('.dish-card .dish-drawing ion-spinner')).not.toBeNull()
+      expect(container.querySelector('.dish-card').textContent).not.toContain('it broke')
+    })
+
     it('says in its card why a picture failed, and the meal stands', async () => {
       const { container, send } = await planned()
       await send('meal', meal)

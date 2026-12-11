@@ -179,6 +179,10 @@ class FridgeToTableAgent(
         audio: RecipeAudio,
     ) = Meal(photo.id, request, ingredients, tips, recipe, audio)
 
+    /**
+     * The goal: the [meal] with its [picture]. It takes the picture so that the run isn't over until the dish is
+     * drawn (or has said why it wasn't), though the meal was shown before.
+     */
     @AchievesGoal(description = "A meal is planned, read aloud and drawn")
     @Action
     fun serve(meal: Meal, picture: DishPicture) = ServedMeal(meal, picture)
