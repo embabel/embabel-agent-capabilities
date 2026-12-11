@@ -51,13 +51,13 @@ class FridgeToTableAgentTest {
 
     private val store by lazy { DirectoryMediaStore(media) }
 
-    private fun agent(server: StubFornax = fornax, dish: DishSettings = DishSettings(), speaking: SpeechChoices = SpeechChoices()): FridgeToTableAgent {
+    private fun agent(server: StubFornax = fornax, dish: DishSettings = DishSettings(), speaking: SpeechChoices = SpeechChoices(), hostOf: (String) -> String? = { null }): FridgeToTableAgent {
         if (server !== fornax) {
             fornax.close()
             fornax = server
         }
         val provider = FornaxCapabilities(server.url)
-        val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url)
+        val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url, hostOf)
         return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled(), dish, speaking)
     }
 
@@ -190,6 +190,16 @@ class FridgeToTableAgentTest {
         val sent = fornax.bodies.getValue("/v1/audio/speech")
         assertTrue(walterSays.script in sent, sent)
         assertFalse("\"voice\"" in sent)
+    }
+
+    @Test
+    fun `as Walter, a hosted chat model is named by its provider, and kokoro stays on the agent's GPU`() {
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        val audio = agent(speaking = walter, hostOf = { "a-provider" }).readAloud(omelette, eggsAndSpinach, context)
+
+        assertEquals("Read aloud as Walter by kokoro, ${Models.ON_THE_AGENTS_GPU}, in words by a-hosted-model, hosted by a-provider", audio.note)
     }
 
     @Test

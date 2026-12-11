@@ -2,7 +2,7 @@
 # unless the "local" profile is on (application-local.yml).
 
 server:
-  address: 127.0.0.1   # this computer only: the sample has no login
+  address: 127.0.0.1   # the agent's own machine only: the sample has no login
   port: 8080
 
 spring:
