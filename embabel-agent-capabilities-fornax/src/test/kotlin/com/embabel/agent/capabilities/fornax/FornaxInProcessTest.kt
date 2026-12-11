@@ -93,6 +93,33 @@ class FornaxInProcessTest {
     }
 
     @Test
+    fun `a model named by its file's path is opened where it is, not downloaded`() {
+        FakeEngine.sizes["/models/flux2-klein.gguf"] = 1L shl 30
+
+        capabilities.generateImages(ImageRequest("a kiln", model = "/models/flux2-klein.gguf", width = 8, height = 8))
+
+        assertEquals(emptyList(), FakeEngine.downloaded)
+        assertEquals(listOf("/models/flux2-klein.gguf"), FakeEngine.calls)
+    }
+
+    @Test
+    fun `a model the config puts on a server is left to the server to download, though the rest run in-process`() {
+        StubServer().use { server ->
+            server.model("kokoro", "speech")
+            server.answers["/v1/audio/speech"] = { StubServer.Answer(200, "audio/wav", StubServer.wav()) }
+            val config = FornaxConfig.builder().model("kokoro", server.url).build()
+            Fornax.open(config).use { mixed ->
+                val capabilities = FornaxCapabilities(mixed, config)
+
+                assertEquals(Media.WAV, capabilities.speak(SpeechRequest("hi", model = "kokoro")).mimeType)
+                assertTrue(capabilities.inProcess)
+                assertEquals(emptyList(), server.seen.filter { it.path.endsWith("/download") }, "the server's model is the server's to download")
+                assertEquals(emptyList(), FakeEngine.downloaded)
+            }
+        }
+    }
+
+    @Test
     fun `a request that names no model gets one on disk`() {
         FakeEngine.onDisk += "flux2-klein"
 

@@ -86,7 +86,7 @@ class FornaxCapabilitiesAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun fornaxCapabilities(fornax: Fornax, config: FornaxConfig) = FornaxCapabilities(fornax, config.server())
+    fun fornaxCapabilities(fornax: Fornax, config: FornaxConfig) = FornaxCapabilities(fornax, config)
 
     companion object {
 

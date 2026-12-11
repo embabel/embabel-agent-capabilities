@@ -98,6 +98,7 @@ class ModelsTest {
     @Test
     fun `models on another computer are named so`() {
         assertEquals("kokoro, on example.org", models(URI.create("http://example.org:54154")).named("kokoro"))
+        assertEquals("kokoro, on the Fornax4j server", models(URI.create("http://gpu_box:54154")).named("kokoro"), "a host Java can't parse")
     }
 
     @Test

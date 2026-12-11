@@ -37,6 +37,7 @@ import com.embabel.agent.capabilities.TranscriptionRequest
 import org.liberationdata.fornax.api.Chat
 import org.liberationdata.fornax.api.ChatRequest
 import org.liberationdata.fornax.api.Fornax
+import org.liberationdata.fornax.api.FornaxConfig
 import org.liberationdata.fornax.api.Message
 import org.liberationdata.fornax.api.ModelInfo
 import org.liberationdata.fornax.api.Ranking
@@ -81,12 +82,24 @@ import org.liberationdata.fornax.api.ImageRequest as FornaxImageRequest
  * @param fornax where the models are
  * @param server the Fornax4j Server the [fornax]'s config sends models to, or null when they run in-process: what
  *   [inProcess] says, and what the log and the errors name
+ * @param serverFor the server a model runs on, or null for one run in-process: a config can put some models on a
+ *   server other than its default, or keep some in-process beside one, and only those in-process are downloaded here
  */
-class FornaxCapabilities @JvmOverloads constructor(
+class FornaxCapabilities private constructor(
     private val fornax: Fornax,
     val server: URI?,
-    private val json: ObjectMapper = jacksonObjectMapper(),
+    private val serverFor: (String) -> URI?,
+    private val json: ObjectMapper,
 ) : ImageGeneration, SpeechSynthesis, Transcription, Reranking, ObjectDetection, ModelSource {
+
+    /** Every model on [server], or every one in-process when it is null. */
+    @JvmOverloads
+    constructor(fornax: Fornax, server: URI?, json: ObjectMapper = jacksonObjectMapper()) : this(fornax, server, { server }, json)
+
+    /** Each model where the [fornax]'s [config] puts it: give the config the [fornax] was opened with. */
+    @JvmOverloads
+    constructor(fornax: Fornax, config: FornaxConfig, json: ObjectMapper = jacksonObjectMapper()) :
+        this(fornax, config.server(), config::serverFor, json)
 
     private val logger = LoggerFactory.getLogger(FornaxCapabilities::class.java)
 
@@ -207,7 +220,7 @@ class FornaxCapabilities @JvmOverloads constructor(
      * isn't downloaded. On a server, nothing: the server decides.
      */
     private fun onDisk(id: String) {
-        if (!inProcess || isPath(id)) return
+        if (serverFor(id) != null || isPath(id)) return
         val ready = downloads.computeIfAbsent(id, ::download)
         try {
             ready.join()
