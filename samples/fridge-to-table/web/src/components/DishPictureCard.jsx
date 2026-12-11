@@ -15,7 +15,8 @@ export default function DishPictureCard({ title, picture, failure }) {
   const drawing = picture == null && failure == null
   return (
     <IonCard className="dish-card" aria-busy={drawing ? 'true' : 'false'}>
-      <IonCardContent>
+      {/* Announced as it changes: the picture's coming, then that it came or why it didn't */}
+      <IonCardContent aria-live="polite">
         {drawing && (
           <div className="dish-drawing" role="status">
             <IonSpinner name="crescent" paused={still} />

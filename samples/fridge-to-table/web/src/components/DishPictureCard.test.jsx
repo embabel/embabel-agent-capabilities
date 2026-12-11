@@ -65,5 +65,6 @@ describe('DishPictureCard', () => {
     expect(container.querySelector('.spinner')).toBeNull()
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toBe('No picture: it broke')
+    expect(container.querySelector('[aria-live=polite] .dish-failed').textContent).toBe('No picture: it broke')
   })
 })
