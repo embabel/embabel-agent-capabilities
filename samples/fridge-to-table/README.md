@@ -6,7 +6,7 @@ Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and s
 Table finds the ingredients, plans a recipe, reads it aloud and draws the dish. One
 [Embabel](https://github.com/embabel/embabel-agent) agent does it, using every capability in this library.
 
-<!-- demo video -->
+https://github.com/user-attachments/assets/c7c1fb2f-1162-4e5e-b27c-6051a510d1ba
 
 <p>
   <img src="results.jpg" alt="Fridge to Table on a phone: what's in the fridge, marked in the photo, with Walter's first line and the one thing that isn't food" width="270">
