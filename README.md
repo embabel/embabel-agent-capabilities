@@ -73,14 +73,23 @@ with one Embabel agent that uses every capability:
 Every model but the chat model runs on Fornax4j. The chat model can be any model Embabel supports. Run it either way:
 
 ```sh
-java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar                 # in-process
-java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar \
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar                 # in-process
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar \
     --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                # on a Fornax4j Server
 ```
 
 Its [README](samples/fridge-to-table/README.md) has the build steps and the models.
 
 ## Use
+
+The library is not on Maven Central. Releases are published to Embabel's repository, so add it to your `pom.xml`:
+
+```xml
+<repository>
+    <id>embabel-releases</id>
+    <url>https://repo.embabel.com/artifactory/libs-release</url>
+</repository>
+```
 
 ### In-process: add the starter
 
@@ -273,10 +282,6 @@ alone on the GPU, not beside a server holding the same models:
 ```sh
 FORNAX_IN_PROCESS=true mvn -Pintegration-tests verify
 ```
-
-## Credits
-
-Banner background made with OpenAI gpt-image.
 
 ## License
 
