@@ -111,8 +111,8 @@ mvn -pl samples/fridge-to-table -am package -DskipTests
 The chat model is a hosted one by default: Embabel's default OpenAI model. To run with it:
 
 ```sh
-OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar        # in-process
-OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar \
+OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar        # in-process
+OPENAI_API_KEY=... java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar \
     --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                         # on a server
 ```
 
@@ -129,8 +129,8 @@ profile. Embabel reaches the chat model as an OpenAI-compatible server, at `CHAT
 `http://127.0.0.1:54154`. The other models still run in-process, or on the server too when the URL is set:
 
 ```sh
-SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar   # the rest in-process
-SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar \
+SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar   # the rest in-process
+SPRING_PROFILES_ACTIVE=local java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar \
     --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                              # all on the server
 ```
 
@@ -154,7 +154,7 @@ to the server (`-m flux2-klein`; it shares its text encoder with `z-image-turbo`
 start the sample with:
 
 ```sh
-java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar --fridge-to-table.models.image=flux2-klein --fridge-to-table.dish.size=768 --fridge-to-table.dish.steps=12 --fridge-to-table.dish.cfg-scale=4
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar --fridge-to-table.models.image=flux2-klein --fridge-to-table.dish.size=768 --fridge-to-table.dish.steps=12 --fridge-to-table.dish.cfg-scale=4
 ```
 
 ### Who reads it aloud
@@ -207,7 +207,7 @@ The page uses an HTTP API, which any other client can use too:
   event (its `id` and `note`) follows once the dish is drawn, or a `pictureFailed` event (a `message`) if it couldn't
   be; either ends the stream, and the meal stands. A `failed` event says why a run stopped before its meal.
 - `GET /api/media/{id}` serves a photo, a marked photo, a picture or a recording the run saved.
-- `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0-SNAPSHOT"}`. The
+- `GET /api/hello` says which app this is and its version: `{"app": "fridge-to-table", "version": "0.1.0"}`. The
   Android app calls it to test a server address.
 
 Besides the page's own origin, the API admits only Capacitor's (`https://localhost`, and `capacitor://localhost` on

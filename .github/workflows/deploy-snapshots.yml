@@ -25,6 +25,11 @@ jobs:
         uses: s4u/maven-settings-action@v2.8.0
         with:
           servers: ${{secrets.EMBABEL_ARTIFACTORY}}
+      # A release version is deployed only by release.yml, from its tag.
+      - name: Read the version
+        id: version
+        run: echo "version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)" >> "$GITHUB_OUTPUT"
       # The sample sets maven.deploy.skip, so only the library's modules are deployed.
       - name: Build and deploy
+        if: endsWith(steps.version.outputs.version, '-SNAPSHOT')
         run: mvn -U -B -DskipTests=true clean deploy
