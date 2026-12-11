@@ -73,8 +73,8 @@ with one Embabel agent that uses every capability:
 Every model but the chat model runs on Fornax4j. The chat model can be any model Embabel supports. Run it either way:
 
 ```sh
-java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar                 # in-process
-java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0.jar \
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.1-SNAPSHOT.jar                 # in-process
+java -jar samples/fridge-to-table/target/fridge-to-table-0.1.1-SNAPSHOT.jar \
     --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                # on a Fornax4j Server
 ```
 
