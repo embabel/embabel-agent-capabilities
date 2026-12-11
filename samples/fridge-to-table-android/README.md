@@ -2,7 +2,7 @@
 
 [Fridge to Table](../fridge-to-table)'s page in an Android app, made with [Capacitor](https://capacitorjs.com). The app
 holds the page; the agent and the models still run on your computer, and the app talks to it over the network. In the
-app the photo comes from the phone's own camera, and the spoken request from its microphone.
+app the photos come from the phone's own camera, one at a time, and the spoken request from its microphone.
 
 In a phone's browser the page works as it is (see [On your phone](../fridge-to-table/README.md#on-your-phone)). The app
 is for when you would rather have it on the home screen, with the phone's camera screen.

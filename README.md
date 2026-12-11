@@ -26,7 +26,7 @@ Next, as the library catches up with routes Fornax4j already serves: image editi
 
 ## Try it: the sample
 
-[Fridge to Table](samples/fridge-to-table) turns a photo of your fridge and a request, typed or spoken, into a meal,
+[Fridge to Table](samples/fridge-to-table) turns photos of your fridge and a request, typed or spoken, into a meal,
 with one Embabel agent that uses every capability:
 
 1. Transcription writes down your voice note.

@@ -5,15 +5,16 @@ import { Camera } from '@capacitor/camera'
 import { isNative } from '../lib/server.js'
 
 /**
- * Takes the photo of the fridge. In the Android app it opens the phone's camera (@capacitor/camera); in a browser it is
+ * Takes a photo of the fridge, one at a time, up to max. In the Android app it opens the phone's camera (@capacitor/camera); in a browser it is
  * a file input that asks for the camera, which a phone's browser opens and a computer's treats as a file picker. Either
  * way it shows as one of Ionic's list items.
- * Calls onPhoto with the photo as a File.
+ * Calls onPhoto with the photo as a File. count is how many photos there are already: at max it takes no more.
  */
-export default function PhotoPicker({ hasPhoto, onPhoto }) {
+export default function PhotoPicker({ count, max, onPhoto }) {
   const [problem, setProblem] = useState(null)
   const input = useRef(null)
-  const label = hasPhoto ? 'Take another photo' : 'Photograph your fridge'
+  const full = count >= max
+  const label = count === 0 ? 'Photograph your fridge' : full ? `${max} photos, the most for one meal` : 'Add another photo'
 
   async function takeNative() {
     setProblem(null)
@@ -27,9 +28,10 @@ export default function PhotoPicker({ hasPhoto, onPhoto }) {
 
   return (
     <>
-      <IonItem button detail={false} lines="none" className="photo-picker" onClick={isNative() ? takeNative : () => input.current.click()}>
+      <IonItem button detail={false} lines="none" className="photo-picker" disabled={full} onClick={isNative() ? takeNative : () => input.current.click()}>
         <IonIcon slot="start" icon={camera} color="primary" aria-hidden="true" />
-        <IonLabel color="primary">{label}</IonLabel>
+        {/* Keyed by its text, so that a new label takes the old one's place rather than adding its text beside it */}
+        <IonLabel key={label} color="primary">{label}</IonLabel>
       </IonItem>
       {!isNative() && (
         <input
@@ -39,7 +41,11 @@ export default function PhotoPicker({ hasPhoto, onPhoto }) {
           capture="environment"
           hidden
           aria-label="Photo of the fridge"
-          onChange={(event) => onPhoto(event.target.files?.[0] ?? null)}
+          onChange={(event) => {
+            onPhoto(event.target.files?.[0] ?? null)
+            // Emptied, so that picking the same file again still counts as a photo
+            event.target.value = ''
+          }}
         />
       )}
       {problem && <p className="problem" role="alert">{problem}</p>}

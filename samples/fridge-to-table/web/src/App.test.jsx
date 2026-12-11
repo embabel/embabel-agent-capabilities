@@ -109,9 +109,9 @@ describe('App', () => {
       ? new Response('jpeg')
       : new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))))
     const meal = {
-      photoId: 'photo-1',
+      photoIds: ['photo-1'],
       request: { text: 'Something quick' },
-      ingredients: { found: [{ label: 'egg', box: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.4 } }], note: 'Found by the detector' },
+      ingredients: { photos: [{ photoId: 'photo-1', found: [{ label: 'egg', box: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.4 } }] }], note: 'Found by the detector' },
       recipe: { recipe: { title: 'Omelette', minutes: 10, ingredients: ['2 eggs'], steps: ['Whisk'] }, note: 'Written by the chat model' },
       tips: { chosen: ['Use a hot pan'] },
       audio: { id: 'voice-1', note: 'Read by the voice model', intro: 'Hey, an omelette, man.' },
@@ -143,9 +143,9 @@ describe('App', () => {
       ? new Response('jpeg')
       : new Response(JSON.stringify({ id: 'run-1' }), { status: 202 }))))
     const meal = {
-      photoId: 'photo-1',
+      photoIds: ['photo-1'],
       request: { text: '', note: 'None' },
-      ingredients: { found: [], note: 'Found by the detector' },
+      ingredients: { photos: [], note: 'Found by the detector' },
       recipe: { recipe: { title: 'Omelette', minutes: 10, ingredients: ['2 eggs'], steps: ['Whisk'] }, note: 'Written by the chat model' },
       tips: { chosen: [] },
       audio: { id: null, note: 'Not read' },
@@ -165,9 +165,9 @@ describe('App', () => {
 
   describe('the picture, which follows the meal', () => {
     const meal = {
-      photoId: 'photo-1',
+      photoIds: ['photo-1'],
       request: { text: 'Soup', note: 'Typed' },
-      ingredients: { found: [], note: 'Found by the detector' },
+      ingredients: { photos: [], note: 'Found by the detector' },
       recipe: { recipe: { title: 'Soup', minutes: 10, ingredients: ['water'], steps: ['Boil'] }, note: 'Written by the chat model' },
       tips: { chosen: [] },
       audio: { id: 'voice-1', note: 'Read by the voice model' },

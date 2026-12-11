@@ -36,13 +36,13 @@ import com.embabel.agent.capabilities.TranscriptionRequest
 import org.slf4j.LoggerFactory
 
 /**
- * From a photo of the fridge and a request to a recipe, the recipe read aloud, and a picture of the dish.
+ * From photos of the fridge and a request to a recipe, the recipe read aloud, and a picture of the dish.
  *
  * Each action uses one capability, and Embabel plans the order from what each takes and makes. The picture, the
  * slowest step, takes the [Meal] (everything else), so it is drawn last and the meal can be shown while it is. A model that is
  * missing or can't run makes only its own step say so: the others carry on with what they have.
  */
-@Agent(description = "Plan a meal from a photo of the fridge and a request, typed or spoken")
+@Agent(description = "Plan a meal from photos of the fridge and a request, typed or spoken")
 class FridgeToTableAgent(
     private val transcription: Transcription,
     private val detection: ObjectDetection,
@@ -69,17 +69,27 @@ class FridgeToTableAgent(
     }
 
     /**
-     * The ingredients in the photo, and the photo with a box round each. The model first says which foods it sees,
-     * then boxes only those: asked to find a food by name, it tends to box something for it, there or not.
+     * The ingredients in the photos, each photo looked at on its own ([findIn]) and marked with a box round each
+     * ingredient, then the names merged across the photos ([Ingredients.names]).
      */
     @Action
-    fun findIngredients(photo: FridgePhoto): Ingredients = using(
+    fun findIngredients(photos: FridgePhotos): Ingredients = using(
         Step.FIND,
-        unavailable = { Ingredients(emptyList(), null, "No ingredients found: $it", ran = false) },
+        unavailable = { Ingredients(emptyList(), "No ingredients found: $it", ran = false) },
     ) { model, named ->
+        val found = Ingredients(photos.photos.map { findIn(it, model) }, note = "")
+        val inPhotos = if (found.photos.size > 1) " in ${found.photos.size} photos" else ""
+        found.copy(note = "${counted(found.names.size)} found$inPhotos by $named")
+    }
+
+    /**
+     * The ingredients in one photo, and the photo with a box round each. The model first says which foods it sees,
+     * then boxes only those: asked to find a food by name, it tends to box something for it, there or not.
+     */
+    private fun findIn(photo: FridgePhoto, model: String): PhotoIngredients {
         val found = placed(detection.detectObjects(DetectionRequest(photo.picture, model, kind = FOODS)))
         val marked = if (found.isEmpty()) null else store.save(MarkedPhoto.mark(photo.picture, found)).id
-        Ingredients(found, marked, "${counted(found)} found by $named")
+        return PhotoIngredients(photo.id, found, marked)
     }
 
     /** The cooking notes that best fit the request and what's in the fridge. */
@@ -104,7 +114,7 @@ class FridgeToTableAgent(
             """
             Plan one dish for a home cook.
             ${if (request.text.isNotBlank()) "They asked: ${request.text}" else if (request.ran) "They didn't ask for anything in particular." else "They asked by voice, but it couldn't be written down."}
-            In their fridge: ${ingredients.names.joinToString(", ").ifEmpty { if (ingredients.ran) "nothing that could be recognised" else "unknown (the photo couldn't be read)" }}.
+            In their fridge: ${ingredients.names.joinToString(", ").ifEmpty { if (ingredients.ran) "nothing that could be recognised" else "unknown (the photos couldn't be read)" }}.
             Use mostly what's in the fridge, plus common pantry staples such as oil, salt, flour and spices.
             ${if (tips.chosen.isEmpty()) "" else "Where they fit, follow these notes:\n" + tips.chosen.joinToString("\n") { "- $it" }}
             Keep it to at most eight short steps.
@@ -171,13 +181,13 @@ class FridgeToTableAgent(
     /** The meal, ready to show: everything but the picture, which is drawn after it. */
     @Action
     fun plate(
-        photo: FridgePhoto,
+        photos: FridgePhotos,
         request: Request,
         ingredients: Ingredients,
         tips: Tips,
         recipe: PlannedRecipe,
         audio: RecipeAudio,
-    ) = Meal(photo.id, request, ingredients, tips, recipe, audio)
+    ) = Meal(photos.photos.map { it.id }, request, ingredients, tips, recipe, audio)
 
     /**
      * The goal: the [meal] with its [picture]. It takes the picture so that the run isn't over until the dish is
@@ -217,10 +227,10 @@ class FridgeToTableAgent(
         /** How many cooking notes to keep. */
         const val TIPS = 3
 
-        /** Fewer kinds of ingredient than this, found in a photo that could be read, is a sparse fridge. */
+        /** Fewer kinds of ingredient than this, found across the photos, when they could be read, is a sparse fridge. */
         const val SPARSE = 3
 
-        /** Whether the photo could be read and showed fewer than [SPARSE] kinds of ingredient. */
+        /** Whether the photos could be read and showed, all together, fewer than [SPARSE] kinds of ingredient. */
         fun sparse(ingredients: Ingredients) = ingredients.ran && ingredients.names.size < SPARSE
 
         /**
@@ -237,7 +247,7 @@ class FridgeToTableAgent(
             }
 
         /** "No ingredients", "1 ingredient", "3 ingredients": each kind once, as [Ingredients.names] lists them. */
-        private fun counted(found: List<DetectedObject>) = when (val kinds = found.distinctBy { it.label }.size) {
+        private fun counted(kinds: Int) = when (kinds) {
             0 -> "No ingredients"
             1 -> "1 ingredient"
             else -> "$kinds ingredients"

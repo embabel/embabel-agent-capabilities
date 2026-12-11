@@ -228,6 +228,27 @@ data class DetectedObject @JvmOverloads constructor(
         require(label.isNotBlank()) { "An object needs a label" }
         require(score == null || score in 0.0..1.0) { "A score is from 0 to 1, not $score" }
     }
+
+    companion object {
+        private val SPACES = Regex("\\s+")
+        private val PLURALS = listOf("s", "es")
+
+        /**
+         * Whether two labels name the same kind of thing, as models write them: in any case and spacing, and in the
+         * singular or the plural (`carrot` and `Carrots`, `tomato` and `tomatoes`). Nothing else is the same:
+         * `pepper` and `green pepper` are two kinds.
+         */
+        @JvmStatic
+        fun sameKind(a: String, b: String): Boolean {
+            val x = plain(a)
+            val y = plain(b)
+            return x == y || PLURALS.any { x == y + it || y == x + it }
+        }
+
+        /** A label as [sameKind] compares it: trimmed, each run of spaces as one, in lower case. */
+        @JvmStatic
+        fun plain(label: String): String = label.trim().replace(SPACES, " ").lowercase()
+    }
 }
 
 /**

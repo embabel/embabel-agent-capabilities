@@ -2,10 +2,10 @@
 // the person chose (server.js); in a browser it is on the page's own origin.
 import { apiUrl, isNative, savedServer } from './server.js'
 
-/** Starts a run with a photo, and a voice note (a WAV blob) or a typed request. Answers the run's id. */
-export async function startRun({ photo, voice, request }) {
+/** Starts a run with the photos (one to four), and a voice note (a WAV blob) or a typed request. Answers the run's id. */
+export async function startRun({ photos, voice, request }) {
   const form = new FormData()
-  form.append('photo', photo)
+  for (const photo of photos) form.append('photo', photo)
   if (voice) form.append('voice', voice, 'request.wav')
   else form.append('request', request ?? '')
   const url = apiUrl('api/runs')

@@ -34,19 +34,36 @@ class RunClient(private val base: String, private val timeout: Duration = Durati
     private val http = HttpClient.newHttpClient()
     private val json = jacksonObjectMapper()
 
-    /** Starts a run and answers its id. */
-    fun start(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>? = null, request: String? = null): String {
-        val response = post(photo, voice, request)
+    /** Starts a run and answers its id. [more] are photos after the first, each sent as another `photo` part. */
+    fun start(
+        photo: Pair<ByteArray, String>,
+        voice: Pair<ByteArray, String>? = null,
+        request: String? = null,
+        more: List<Pair<ByteArray, String>> = emptyList(),
+    ): String {
+        val response = post(listOf(photo) + more, voice, request)
         check(response.statusCode() == 202) { "Starting a run answered ${response.statusCode()}: ${String(response.body())}" }
         return json.readTree(response.body())["id"].asString()
     }
 
-    fun startStatus(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>? = null, request: String? = null) =
-        post(photo, voice, request).statusCode()
+    fun startStatus(
+        photo: Pair<ByteArray, String>,
+        voice: Pair<ByteArray, String>? = null,
+        request: String? = null,
+        more: List<Pair<ByteArray, String>> = emptyList(),
+    ) = post(listOf(photo) + more, voice, request).statusCode()
+
+    /** The status of a start with no `photo` part at all. */
+    fun startStatusWithNoPhoto(request: String) = post(emptyList(), null, request).statusCode()
 
     /** Why starting a run was refused: the `message` of the app's JSON error. */
-    fun refusal(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>? = null, request: String? = null): String =
-        String(post(photo, voice, request).body()).let { body -> json.readTree(body)["message"]?.asString() ?: error("No message in: $body") }
+    fun refusal(
+        photo: Pair<ByteArray, String>,
+        voice: Pair<ByteArray, String>? = null,
+        request: String? = null,
+        more: List<Pair<ByteArray, String>> = emptyList(),
+    ): String =
+        String(post(listOf(photo) + more, voice, request).body()).let { body -> json.readTree(body)["message"]?.asString() ?: error("No message in: $body") }
 
     /** The run's events, read until its last one (a `picture`, `pictureFailed` or `failed`). */
     fun events(run: String): List<Event> {
@@ -83,7 +100,7 @@ class RunClient(private val base: String, private val timeout: Duration = Durati
     fun status(path: String): Int =
         http.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.discarding()).statusCode()
 
-    private fun post(photo: Pair<ByteArray, String>, voice: Pair<ByteArray, String>?, request: String?): HttpResponse<ByteArray> {
+    private fun post(photos: List<Pair<ByteArray, String>>, voice: Pair<ByteArray, String>?, request: String?): HttpResponse<ByteArray> {
         val boundary = "run-" + UUID.randomUUID()
         val body = ByteArrayOutputStream()
         fun part(name: String, content: ByteArray, type: String?, file: String?) {
@@ -94,7 +111,7 @@ class RunClient(private val base: String, private val timeout: Duration = Durati
             body.write(content)
             body.write("\r\n".toByteArray())
         }
-        part("photo", photo.first, photo.second, "photo")
+        photos.forEachIndexed { i, photo -> part("photo", photo.first, photo.second, "photo-${i + 1}") }
         voice?.let { part("voice", it.first, it.second, "voice.wav") }
         request?.let { part("request", it.toByteArray(), null, null) }
         body.write("--$boundary--\r\n".toByteArray())

@@ -95,7 +95,7 @@ ion-button[expand='block'] { --padding-top: 14px; --padding-bottom: 14px; min-he
 ion-textarea.request { --placeholder-font-style: italic; --placeholder-color: var(--ion-color-medium); --placeholder-opacity: 1; }
 ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 
-.preview, .dish { display: block; width: 100%; border-radius: 8px; }
+.dish { display: block; width: 100%; border-radius: 8px; }
 /* Where the dish's picture goes, while it is drawn: a square, as the picture is, so nothing moves when it comes */
 .dish-drawing {
   display: flex;
@@ -111,7 +111,32 @@ ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 .dish-drawing p { margin: 0; }
 .dish-drawing ion-spinner { width: 40px; height: 40px; }
 .intro { font-style: italic; color: var(--ion-color-primary); }
-.preview { max-width: calc(100% - 32px); margin: 0 16px 12px; }
+
+/* The photos taken so far: a row of thumbnails, each with its remove button on its corner */
+.thumbnails { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 16px 12px; padding: 10px 0 0; list-style: none; }
+.thumbnails li { position: relative; width: 72px; height: 72px; }
+.thumbnails img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.thumbnails .remove { position: absolute; top: -10px; right: -10px; margin: 0; --padding-start: 2px; --padding-end: 2px; }
+.thumbnails .remove::part(native) { background: var(--ion-item-background, #fff); color: var(--ion-color-medium); }
+
+/*
+ * The marked photos, in a row swiped from one to the next that stops at each (scroll snapping: a touch swipe in the
+ * WebView, a trackpad or the scroll bar on a computer). With several, each is a little narrower than the row, so the
+ * next one shows at the edge, and each stops in the middle (the first and last at the row's ends). The row stays
+ * inside its card, so it keeps clear of the system bars with the card. Its top padding leaves room for the label of a
+ * box at a photo's top edge, which the scrolling row would clip.
+ */
+.marked-row {
+  display: flex;
+  gap: 8px;
+  padding-top: 1.05rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+}
+.marked-row > .marked { flex: 0 0 100%; scroll-snap-align: center; }
+.marked-row.several > .marked { flex-basis: 88%; }
 
 /* The boxes round the ingredients found, in Ionic's warning colour */
 .marked { position: relative; margin: 0; }

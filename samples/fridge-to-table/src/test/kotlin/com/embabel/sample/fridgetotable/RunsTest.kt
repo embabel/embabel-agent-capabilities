@@ -160,7 +160,7 @@ class RunsTest {
         assertTrue("event:failed" in page.events[0] && "The agent stopped without a meal" in page.events[0], page.events[0])
     }
 
-    private val soup = Meal("photo.png", Request("Soup", "Typed"), Ingredients(emptyList(), null, "No ingredients"),
+    private val soup = Meal(listOf("photo.png"), Request("Soup", "Typed"), Ingredients(emptyList(), "No ingredients"),
         Tips(emptyList(), "No tips"), PlannedRecipe(Recipe("Soup", emptyList(), emptyList(), 10), "Recipe"),
         RecipeAudio(null, "Not read aloud"))
 

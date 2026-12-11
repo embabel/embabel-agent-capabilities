@@ -57,12 +57,13 @@ class FridgeToTableIT {
 
         val meal = events.single { it.name == "meal" }.json
         assertTrue("vegetarian" in meal["request"]["text"].asString().lowercase(), "heard ${meal["request"]}")
-        val labels = meal["ingredients"]["found"].values().map { it["label"].asString() }
+        val marked = meal["ingredients"]["photos"][0]
+        val labels = marked["found"].values().map { it["label"].asString() }
         for (expected in listOf("egg", "tomato", "lemon")) assertTrue(labels.any { it.contains(expected) }, "found $labels")
         assertEquals(3, meal["tips"]["chosen"].size())
         val recipe = meal["recipe"]["recipe"]
         assertTrue(recipe["title"].asString().isNotBlank() && recipe["steps"].size() > 0, "wrote $recipe")
-        assertEquals("image/png", client.media(meal["ingredients"]["markedPhotoId"].asString()))
+        assertEquals("image/png", client.media(marked["markedPhotoId"].asString()))
         assertEquals("image/png", client.media(last.json["id"].asString()))
         assertEquals("audio/wav", client.media(meal["audio"]["id"].asString()))
         println(events.filter { it.name == "step" && it.json["state"].asString() == "done" }.joinToString("\n") { it.json["note"].asString() })

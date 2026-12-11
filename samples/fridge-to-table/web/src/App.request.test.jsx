@@ -44,9 +44,9 @@ function api() {
     return new Response(JSON.stringify({ id: 'run-1' }), { status: 202 })
   }))
   const meal = {
-    photoId: 'photo-1',
+    photoIds: ['photo-1'],
     request: { text: 'Soup', note: 'Typed' },
-    ingredients: { found: [], note: 'Found' },
+    ingredients: { photos: [], note: 'Found' },
     recipe: { recipe: { title: 'Soup', minutes: 10, ingredients: ['water'], steps: ['Boil'] }, note: 'Written' },
     tips: { chosen: [] },
     audio: { id: null, note: 'Not read' },

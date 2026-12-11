@@ -24,8 +24,20 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription
  * What the agent works with. The inputs come from the person using it; each action adds one more.
  */
 
-/** The photo of what's in the fridge. [id] is where it's kept in the MediaStore. */
+/** A photo of what's in the fridge. [id] is where it's kept in the MediaStore. */
 class FridgePhoto(@get:JsonIgnore val picture: Media, val id: String)
+
+/** The photos of the fridge for one run, one shelf or drawer each: at least one, at most [MAX]. */
+class FridgePhotos(val photos: List<FridgePhoto>) {
+    init {
+        require(photos.size in 1..MAX) { "One to $MAX photos, not ${photos.size}" }
+    }
+
+    companion object {
+        /** The most photos one run takes. */
+        const val MAX = 4
+    }
+}
 
 /** A spoken request, still to be written down. */
 class VoiceNote(@get:JsonIgnore val audio: Media)
@@ -48,20 +60,23 @@ interface StepOutcome {
 data class Request(val text: String, override val note: String, override val ran: Boolean = true) : StepOutcome
 
 /**
- * The ingredients in the photo, with where each one is.
+ * The ingredients in one photo, with where each one is.
  *
+ * @property photoId the photo, in the MediaStore
  * @property markedPhotoId the photo with a labelled box round each ingredient, in the MediaStore; null when none were found
  */
+data class PhotoIngredients(val photoId: String, val found: List<DetectedObject>, val markedPhotoId: String?)
+
+/** The ingredients in the photos, photo by photo; empty when none could be looked at. */
 data class Ingredients(
-    val found: List<DetectedObject>,
-    val markedPhotoId: String?,
+    val photos: List<PhotoIngredients>,
     override val note: String,
     override val ran: Boolean = true,
 ) : StepOutcome {
 
-    /** Each kind of ingredient once, in the order first found. */
+    /** Each kind of ingredient once, across the photos, in the order first found ([IngredientNames.merged]). */
     @get:JsonIgnore
-    val names: List<String> get() = found.map { it.label }.distinct()
+    val names: List<String> get() = IngredientNames.merged(photos.flatMap { photo -> photo.found.map { it.label } })
 }
 
 /** The cooking notes that best fit the request and the ingredients, best first. */
@@ -111,7 +126,7 @@ data class RecipeAudio(
  * picture is drawn after it, so that nobody waits for the picture to read the recipe.
  */
 data class Meal(
-    val photoId: String,
+    val photoIds: List<String>,
     val request: Request,
     val ingredients: Ingredients,
     val tips: Tips,

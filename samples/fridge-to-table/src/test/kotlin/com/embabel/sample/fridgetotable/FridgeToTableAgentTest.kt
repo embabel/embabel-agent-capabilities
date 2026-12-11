@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -63,10 +64,17 @@ class FridgeToTableAgentTest {
 
     private val photo by lazy { FridgePhoto(Media.png(StubFornax.PICTURE), "photo.png") }
 
+    private val photos by lazy { FridgePhotos(listOf(photo)) }
+
     private val eggsAndSpinach = Ingredients(
-        listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4)), DetectedObject("spinach", Box(0.5, 0.2, 0.7, 0.6)), DetectedObject("eggs", Box(0.3, 0.2, 0.4, 0.4))),
-        null,
-        "Ingredients found by qwen3-vl-4b, on the agent's own GPU",
+        listOf(
+            PhotoIngredients(
+                "photo.png",
+                listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4)), DetectedObject("spinach", Box(0.5, 0.2, 0.7, 0.6)), DetectedObject("eggs", Box(0.3, 0.2, 0.4, 0.4))),
+                null,
+            ),
+        ),
+        "2 ingredients found by qwen3-vl-4b, on the agent's own GPU",
     )
 
     private val omelette = PlannedRecipe(
@@ -76,7 +84,7 @@ class FridgeToTableAgentTest {
 
     /** The meal the dish is drawn for: the [omelette], read aloud. */
     private fun mealOf(planned: PlannedRecipe) = Meal(
-        "photo.png", Request("Something quick", "Typed"), eggsAndSpinach, Tips(emptyList(), "No tips", ran = false), planned,
+        listOf("photo.png"), Request("Something quick", "Typed"), eggsAndSpinach, Tips(emptyList(), "No tips", ran = false), planned,
         RecipeAudio("recipe.wav", "Read aloud"),
     )
 
@@ -92,13 +100,53 @@ class FridgeToTableAgentTest {
 
     @Test
     fun `the ingredients are found, and the photo is marked with them`() {
-        val ingredients = agent().findIngredients(photo)
+        val ingredients = agent().findIngredients(photos)
 
         assertEquals(listOf("eggs", "spinach"), ingredients.names)
-        assertEquals(Box(0.1, 0.2, 0.3, 0.4), ingredients.found.first().box)
+        val looked = ingredients.photos.single()
+        assertEquals("photo.png", looked.photoId)
+        assertEquals(Box(0.1, 0.2, 0.3, 0.4), looked.found.first().box)
         assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
-        val marked = assertNotNull(store.load(assertNotNull(ingredients.markedPhotoId)))
+        val marked = assertNotNull(store.load(assertNotNull(looked.markedPhotoId)))
         assertEquals(Media.PNG, marked.mimeType)
+    }
+
+    @Test
+    fun `each of several photos is looked at and marked on its own, and the names are merged across them`() {
+        val shelves = FridgePhotos(listOf("top.png", "middle.png", "drawer.png").map { FridgePhoto(Media.png(StubFornax.PICTURE), it) })
+
+        val ingredients = agent().findIngredients(shelves)
+
+        // Two questions to the model for each photo: which foods it sees, then where each one is
+        assertEquals(6, fornax.paths.count { it == "/v1/chat/completions" })
+        assertEquals(listOf("top.png", "middle.png", "drawer.png"), ingredients.photos.map { it.photoId })
+        assertTrue(ingredients.photos.all { it.found.size == 2 }, "${ingredients.photos}")
+        val marked = ingredients.photos.map { assertNotNull(it.markedPhotoId) }
+        assertEquals(3, marked.distinct().size)
+        marked.forEach { assertEquals(Media.PNG, store.load(it)?.mimeType) }
+        // The stub finds the same eggs and spinach on every shelf: two kinds in all
+        assertEquals(listOf("eggs", "spinach"), ingredients.names)
+        assertEquals("2 ingredients found in 3 photos by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+    }
+
+    @Test
+    fun `a run takes one to four photos`() {
+        assertEquals("One to 4 photos, not 0", assertFailsWith<IllegalArgumentException> { FridgePhotos(emptyList()) }.message)
+        assertEquals("One to 4 photos, not 5", assertFailsWith<IllegalArgumentException> { FridgePhotos(List(5) { photo }) }.message)
+        assertEquals(4, FridgePhotos(List(4) { photo }).photos.size)
+    }
+
+    @Test
+    fun `the ingredients are named once across photos, egg in one and eggs in another`() {
+        val ingredients = Ingredients(
+            listOf(
+                PhotoIngredients("top.png", listOf(DetectedObject("Eggs", Box(0.1, 0.1, 0.2, 0.2)), DetectedObject("tomato", Box(0.3, 0.1, 0.4, 0.2))), "top-marked.png"),
+                PhotoIngredients("drawer.png", listOf(DetectedObject("egg", Box(0.1, 0.1, 0.2, 0.2)), DetectedObject("tomatoes ", Box(0.5, 0.5, 0.6, 0.6)), DetectedObject("green pepper", Box(0.7, 0.7, 0.8, 0.8))), "drawer-marked.png"),
+            ),
+            "Found",
+        )
+
+        assertEquals(listOf("Eggs", "tomato", "green pepper"), ingredients.names)
     }
 
     @Test
@@ -116,7 +164,7 @@ class FridgeToTableAgentTest {
 
     @Test
     fun `with nothing asked and nothing found, the tips are for a simple meal`() {
-        agent().pickTips(Request("", "Typed"), Ingredients(emptyList(), null, "No ingredients found"))
+        agent().pickTips(Request("", "Typed"), Ingredients(emptyList(), "No ingredients found"))
 
         assertTrue("\"query\":\"A simple meal\"" in fornax.bodies.getValue("/v1/rerank"))
     }
@@ -254,23 +302,33 @@ class FridgeToTableAgentTest {
 
     @Test
     fun `Walter is told when the fridge is sparse, and not otherwise`() {
-        val one = Ingredients(listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4))), null, "Ingredients found")
+        val one = Ingredients(listOf(PhotoIngredients("photo.png", listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4))), null)), "Ingredients found")
         val three = Ingredients(
-            listOf("eggs", "spinach", "lemon").map { DetectedObject(it, Box(0.1, 0.2, 0.3, 0.4)) },
-            null,
+            listOf(PhotoIngredients("photo.png", listOf("eggs", "spinach", "lemon").map { DetectedObject(it, Box(0.1, 0.2, 0.3, 0.4)) }, null)),
             "Ingredients found",
         )
 
         val sparse = walterPrompt(one)
         assertTrue("hardly anything in their fridge (eggs)" in sparse, sparse)
         assertTrue("not much there" in sparse, sparse)
-        assertTrue("hardly anything in their fridge (nothing recognisable)" in walterPrompt(Ingredients(emptyList(), null, "No ingredients found")))
+        assertTrue("hardly anything in their fridge (nothing recognisable)" in walterPrompt(Ingredients(emptyList(), "No ingredients found")))
         val full = walterPrompt(three)
         assertTrue("In their fridge: eggs, spinach, lemon." in full, full)
         assertFalse("hardly anything" in full, full)
-        val unread = walterPrompt(Ingredients(emptyList(), null, "No ingredients found: no model", ran = false))
+        val unread = walterPrompt(Ingredients(emptyList(), "No ingredients found: no model", ran = false))
         assertTrue("couldn't be read" in unread, unread)
         assertFalse("hardly anything" in unread, unread)
+    }
+
+    @Test
+    fun `Walter counts the kinds of ingredient across all the photos`() {
+        fun photo(vararg names: String) = PhotoIngredients("p.png", names.map { DetectedObject(it, Box(0.1, 0.2, 0.3, 0.4)) }, null)
+        val same = Ingredients(listOf(photo("egg"), photo("eggs")), "Ingredients found")
+        assertTrue("hardly anything in their fridge (egg)" in walterPrompt(same))
+        val spread = Ingredients(listOf(photo("egg"), photo("spinach"), photo("lemon")), "Ingredients found")
+        val prompt = walterPrompt(spread)
+        assertTrue("In their fridge: egg, spinach, lemon." in prompt, prompt)
+        assertFalse("hardly anything" in prompt, prompt)
     }
 
     @Test
@@ -330,7 +388,10 @@ class FridgeToTableAgentTest {
             found = """[{"bbox_2d": [440, 363, 666, 667], "label": "spinach"}, {"bbox_2d": [445, 360, 666, 670], "label": "lettuce"}]""",
         ))
 
-        assertEquals(listOf("spinach"), agent.findIngredients(photo).names)
+        val ingredients = agent.findIngredients(photos)
+
+        assertEquals(listOf("spinach"), ingredients.names)
+        assertEquals("1 ingredient found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
     }
 
     @Test
@@ -341,9 +402,9 @@ class FridgeToTableAgentTest {
                 {"bbox_2d": [520, 465, 650, 500], "label": "carrot"}, {"bbox_2d": [600, 600, 700, 700], "label": "egg"}]""",
         ))
 
-        val ingredients = agent.findIngredients(photo)
+        val ingredients = agent.findIngredients(photos)
 
-        assertEquals(listOf("milk", "carrot", "carrot"), ingredients.found.map { it.label })
+        assertEquals(listOf("milk", "carrot", "carrot"), ingredients.photos.single().found.map { it.label })
         assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val (asked, located) = fornax.questions
         assertTrue("List the foods and drinks you can see" in asked, asked)
@@ -358,9 +419,9 @@ class FridgeToTableAgentTest {
                 {"bbox_2d": [105, 250, 260, 535], "label": "milk"}, {"bbox_2d": [260, 330, 530, 525], "label": "lettuce"}]""",
         ))
 
-        val ingredients = agent.findIngredients(photo)
+        val ingredients = agent.findIngredients(photos)
 
-        assertEquals(listOf("milk", "lettuce"), ingredients.found.map { it.label })
+        assertEquals(listOf("milk", "lettuce"), ingredients.photos.single().found.map { it.label })
         assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
     }
 
@@ -379,16 +440,16 @@ class FridgeToTableAgentTest {
     fun `one food found is counted in the singular`() {
         val agent = agent(StubFornax(seen = """["milk"]""", found = """[{"bbox_2d": [100, 250, 260, 530], "label": "milk"}]"""))
 
-        assertEquals("1 ingredient found by qwen3-vl-4b, on the agent's own GPU", agent.findIngredients(photo).note)
+        assertEquals("1 ingredient found by qwen3-vl-4b, on the agent's own GPU", agent.findIngredients(photos).note)
     }
 
     @Test
     fun `when the model sees no food, it isn't asked for boxes`() {
         val agent = agent(StubFornax(seen = "[]"))
 
-        val ingredients = agent.findIngredients(photo)
+        val ingredients = agent.findIngredients(photos)
 
-        assertEquals(emptyList(), ingredients.found)
+        assertEquals(emptyList(), ingredients.photos.single().found)
         assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         assertEquals(1, fornax.questions.size)
     }
@@ -397,10 +458,10 @@ class FridgeToTableAgentTest {
     fun `a photo with nothing recognisable has no marked photo, and the recipe isn't told the photo was unreadable`() {
         val agent = agent(StubFornax(found = "[]"))
 
-        val ingredients = agent.findIngredients(photo)
+        val ingredients = agent.findIngredients(photos)
 
         assertTrue(ingredients.ran)
-        assertNull(ingredients.markedPhotoId)
+        assertNull(ingredients.photos.single().markedPhotoId)
         assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val context = FakeOperationContext()
         context.expectResponse(omelette.recipe)
@@ -414,7 +475,7 @@ class FridgeToTableAgentTest {
     fun `when the ingredients can't be found, the recipe is told the photo couldn't be read`() {
         val agent = agent(StubFornax(notLoaded = setOf("/v1/chat/completions")))
 
-        val ingredients = agent.findIngredients(photo)
+        val ingredients = agent.findIngredients(photos)
 
         assertFalse(ingredients.ran)
         assertEquals("No ingredients found: qwen3-vl-4b can't run now (model_not_loaded)", ingredients.note)
@@ -451,9 +512,9 @@ class FridgeToTableAgentTest {
         val picture = DishPicture("dish.png", "Dish drawn")
         val audio = RecipeAudio("recipe.wav", "Read aloud")
 
-        val meal = agent().plate(photo, request, eggsAndSpinach, tips, omelette, audio)
+        val meal = agent().plate(photos, request, eggsAndSpinach, tips, omelette, audio)
 
-        assertEquals(Meal("photo.png", request, eggsAndSpinach, tips, omelette, audio), meal)
+        assertEquals(Meal(listOf("photo.png"), request, eggsAndSpinach, tips, omelette, audio), meal)
         assertEquals(ServedMeal(meal, picture), agent().serve(meal, picture))
     }
 

@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ObjectDetectionTest {
 
@@ -81,5 +83,13 @@ class ObjectDetectionTest {
         assertEquals(listOf("cup", "apple"), DetectionRequest.lookingFor(" cup, apple ,, cup"))
         assertEquals(emptyList(), DetectionRequest.lookingFor(null))
         assertEquals(20, DetectionRequest.lookingFor(List(30) { "thing $it" }.joinToString(",")).size)
+    }
+
+    @Test
+    fun `two labels are the same kind in any case and spacing, and in the singular or the plural`() {
+        for ((a, b) in listOf("carrot" to "Carrots", "tomato" to "tomatoes", " milk " to "milk", "green  lettuce" to "Green lettuce"))
+            assertTrue(DetectedObject.sameKind(a, b) && DetectedObject.sameKind(b, a), "$a, $b")
+        for ((a, b) in listOf("pepper" to "green pepper", "milk" to "oat milk", "carrot" to "carrot cake", "mil" to "milk"))
+            assertFalse(DetectedObject.sameKind(a, b), "$a, $b")
     }
 }

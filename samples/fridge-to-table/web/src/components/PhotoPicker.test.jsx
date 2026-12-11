@@ -18,7 +18,7 @@ afterEach(() => {
 describe('PhotoPicker', () => {
   it('is a file input asking for the camera in a browser', () => {
     const onPhoto = vi.fn()
-    const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={onPhoto} />)
+    const { container } = render(<PhotoPicker count={0} max={4} onPhoto={onPhoto} />)
     const input = container.querySelector('input[type=file]')
     const photo = new File(['jpeg'], 'fridge.jpg', { type: 'image/jpeg' })
 
@@ -29,10 +29,25 @@ describe('PhotoPicker', () => {
     expect(camera.takePhoto).not.toHaveBeenCalled()
   })
 
+  it('asks for the first photo, then another, and takes none past the most', () => {
+    const label = (count) => {
+      const { container } = render(<PhotoPicker count={count} max={4} onPhoto={vi.fn()} />)
+      const item = container.querySelector('ion-item.photo-picker')
+      const shown = { label: item.textContent, disabled: item.disabled }
+      cleanup()
+      return shown
+    }
+
+    expect(label(0)).toEqual({ label: 'Photograph your fridge', disabled: false })
+    expect(label(1)).toEqual({ label: 'Add another photo', disabled: false })
+    expect(label(3)).toEqual({ label: 'Add another photo', disabled: false })
+    expect(label(4)).toEqual({ label: '4 photos, the most for one meal', disabled: true })
+  })
+
   it('opens the file input from its list item in a browser', () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     try {
-      const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={vi.fn()} />)
+      const { container } = render(<PhotoPicker count={0} max={4} onPhoto={vi.fn()} />)
 
       fireEvent.click(container.querySelector('ion-item.photo-picker'))
 
@@ -50,7 +65,7 @@ describe('PhotoPicker', () => {
     const fetch = vi.fn(async () => new Response('jpeg'))
     vi.stubGlobal('fetch', fetch)
     const onPhoto = vi.fn()
-    const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={onPhoto} />)
+    const { container } = render(<PhotoPicker count={0} max={4} onPhoto={onPhoto} />)
 
     expect(container.querySelector('input[type=file]')).toBeNull()
     await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
@@ -66,7 +81,7 @@ describe('PhotoPicker', () => {
     native.is = true
     camera.takePhoto.mockRejectedValue(new Error('No picture taken.'))
     const onPhoto = vi.fn()
-    const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={onPhoto} />)
+    const { container } = render(<PhotoPicker count={0} max={4} onPhoto={onPhoto} />)
 
     await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
 
@@ -77,7 +92,7 @@ describe('PhotoPicker', () => {
   it("says why when the camera can't give a photo", async () => {
     native.is = true
     camera.takePhoto.mockRejectedValue(new Error('Camera permission denied'))
-    const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={vi.fn()} />)
+    const { container } = render(<PhotoPicker count={0} max={4} onPhoto={vi.fn()} />)
 
     await act(async () => fireEvent.click(container.querySelector('ion-item.photo-picker')))
 

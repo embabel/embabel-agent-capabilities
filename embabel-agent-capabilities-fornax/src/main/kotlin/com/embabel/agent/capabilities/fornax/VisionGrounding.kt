@@ -67,7 +67,7 @@ internal object VisionGrounding {
      */
     fun names(answer: String, json: ObjectMapper): List<String> =
         entries(answer, json)
-            .mapNotNull { entry -> entry.takeIf { it.isString }?.asString()?.let(::plain) }
+            .mapNotNull { entry -> entry.takeIf { it.isString }?.asString()?.let(DetectedObject::plain) }
             .filter { it.isNotEmpty() && it.length <= MAX_NAME }
             .distinct()
             .take(DetectionRequest.MAX_LOOK_FOR)
@@ -96,17 +96,10 @@ internal object VisionGrounding {
 
     /**
      * Which of the [names] an object's [label] is, as a model may write it: in any case and spacing, and in the
-     * singular or the plural (`carrots` for `carrot`, `tomato` for `tomatoes`). Null when it is none of them.
+     * singular or the plural (`carrots` for `carrot`, `tomato` for `tomatoes`; [DetectedObject.sameKind]). Null when
+     * it is none of them.
      */
-    fun nameOf(label: String, names: List<String>): String? {
-        val said = plain(label)
-        return names.firstOrNull { name ->
-            val asked = plain(name)
-            said == asked || PLURALS.any { said == asked + it || asked == said + it }
-        }
-    }
-
-    private fun plain(name: String) = name.trim().replace(SPACES, " ").lowercase()
+    fun nameOf(label: String, names: List<String>): String? = names.firstOrNull { DetectedObject.sameKind(label, it) }
 
     /** The entries of the first JSON list in [answer], one at a time, as far as it reads as JSON. */
     private fun entries(answer: String, json: ObjectMapper): List<JsonNode> {
@@ -133,8 +126,4 @@ internal object VisionGrounding {
         if (left >= right || top >= bottom) return null
         return DetectedObject(label, Box(left, top, right, bottom))
     }
-
-    private val SPACES = Regex("\\s+")
-
-    private val PLURALS = listOf("s", "es")
 }
