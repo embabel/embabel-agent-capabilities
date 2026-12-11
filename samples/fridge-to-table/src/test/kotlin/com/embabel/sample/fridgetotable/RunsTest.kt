@@ -130,6 +130,21 @@ class RunsTest {
     }
 
     @Test
+    fun `a run that ends with the meal not yet sent sends it first, and a meal made twice is sent once`() {
+        val late = Run()
+        val page = Page().also(late::subscribe)
+        late.finished(ServedMeal(soup, DishPicture("dish.png", "Dish drawn")))
+        assertEquals(listOf("meal", "picture"), page.events.map { it.substringAfter("event:").substringBefore("\n").trim() }, "${page.events}")
+
+        val twice = Run()
+        val other = Page().also(twice::subscribe)
+        twice.meal(soup)
+        twice.meal(soup)
+        twice.finished(ServedMeal(soup, DishPicture(null, "No picture: it broke", ran = false)))
+        assertEquals(2, other.events.size, "${other.events}")
+    }
+
+    @Test
     fun `a run that stops after the meal for no known reason says the picture wasn't drawn`() {
         val page = Page().also { Run().apply { meal(soup); failed(null) }.subscribe(it) }
 
