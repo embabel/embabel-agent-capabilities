@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
 
@@ -44,6 +45,9 @@ class StubFornax(
     /** Each request's path, in the order they came. */
     val paths: MutableList<String> = CopyOnWriteArrayList()
 
+    /** Routes that answer 500, as a server whose model failed does; a test may change them as it goes. */
+    val failing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Each request's body, by path, the latest kept. */
     val bodies: MutableMap<String, String> = mutableMapOf()
 
@@ -64,6 +68,9 @@ class StubFornax(
         val body = exchange.requestBody.readAllBytes()
         paths += path
         bodies[path] = String(body, Charsets.ISO_8859_1)
+        if (path in failing) {
+            return exchange.reply(500, """{"error": {"message": "The model failed", "type": "server_error", "code": "internal_error"}}""")
+        }
         if (path in notLoaded) {
             return exchange.reply(409, """{"error": {"message": "Not loaded", "type": "invalid_request_error", "code": "model_not_loaded"}}""")
         }
@@ -113,7 +120,7 @@ class StubFornax(
             "qwen3-vl-4b" to "vision",
             "whisper-base.en" to "transcription",
             "kokoro" to "speech",
-            "flux2-klein" to "image",
+            "z-image-turbo" to "image",
             "qwen3-reranker-0.6b" to "rerank",
         )
 

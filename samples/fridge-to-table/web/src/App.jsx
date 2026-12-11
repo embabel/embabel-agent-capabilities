@@ -11,6 +11,7 @@ import { debug } from './lib/debug.js'
 import StepList from './components/StepList.jsx'
 import BoxOverlay from './components/BoxOverlay.jsx'
 import RecipeCard from './components/RecipeCard.jsx'
+import DishPictureCard from './components/DishPictureCard.jsx'
 import RecordButton, { NOT_CAUGHT } from './components/RecordButton.jsx'
 import PhotoPicker from './components/PhotoPicker.jsx'
 import ServerScreen from './components/ServerScreen.jsx'
@@ -23,12 +24,16 @@ export default function App() {
   const [request, setRequest] = useState('')
   const [steps, setSteps] = useState(null)
   const [meal, setMeal] = useState(null)
+  // The dish's picture follows the meal: the picture event, or why there is none
+  const [picture, setPicture] = useState(null)
+  const [pictureFailure, setPictureFailure] = useState(null)
   const [problem, setProblem] = useState(null)
   // In the Android app: the server's address, and whether the person is changing it (always, until there is one)
   const [server, setServer] = useState(() => (isNative() ? savedServer() : null))
   const [changingServer, setChangingServer] = useState(false)
   const stopFollowing = useRef(() => {})
-  const running = steps !== null && meal === null && problem === null
+  // A run goes on until its picture comes, or doesn't, though the meal is shown before
+  const running = steps !== null && problem === null && (meal === null || (picture === null && pictureFailure === null))
   const askServer = isNative() && (server === null || changingServer)
   const nothingAsked = voice === null && !voiceFailed && request.trim() === ''
 
@@ -54,10 +59,16 @@ export default function App() {
       setVoice(null)
       setVoiceFailed(false)
       setSteps(null)
-      setMeal(null)
+      clearMeal()
       setProblem(null)
     }
     setPhoto(file)
+  }
+
+  function clearMeal() {
+    setMeal(null)
+    setPicture(null)
+    setPictureFailure(null)
   }
 
   async function plan() {
@@ -67,7 +78,8 @@ export default function App() {
       setProblem(NOT_CAUGHT)
       return
     }
-    setMeal(null)
+    stopFollowing.current()
+    clearMeal()
     setProblem(null)
     setSteps({})
     // A new photo, or the page going, while the run is starting: it isn't followed
@@ -79,6 +91,8 @@ export default function App() {
       stopFollowing.current = followRun(id, {
         onStep: (event) => setSteps((all) => ({ ...all, [event.step]: event })),
         onMeal: setMeal,
+        onPicture: setPicture,
+        onPictureFailed: ({ message }) => setPictureFailure(message),
         onFailed: ({ message }) => setProblem(message),
       })
     } catch (e) {
@@ -115,7 +129,7 @@ export default function App() {
                 // A meal from another server can't be shown from this one
                 if (saved !== server) {
                   setSteps(null)
-                  setMeal(null)
+                  clearMeal()
                   setProblem(null)
                 }
                 setServer(saved)
@@ -155,7 +169,7 @@ export default function App() {
 
               {steps && <StepList steps={steps} />}
               {problem && <p className="problem" role="alert">{problem}</p>}
-              {meal && <MealView meal={meal} />}
+              {meal && <MealView meal={meal} picture={picture} pictureFailure={pictureFailure} />}
             </>
           )}
       </IonContent>
@@ -163,8 +177,8 @@ export default function App() {
   )
 }
 
-function MealView({ meal }) {
-  const { ingredients, recipe, tips, picture, audio, request } = meal
+function MealView({ meal, picture, pictureFailure }) {
+  const { ingredients, recipe, tips, audio, request } = meal
   return (
     <>
       <IonCard>
@@ -178,10 +192,9 @@ function MealView({ meal }) {
         </IonCardContent>
       </IonCard>
       <RecipeCard planned={recipe} tips={tips} />
+      <DishPictureCard title={recipe.recipe.title} picture={picture} failure={pictureFailure} />
       <IonCard>
         <IonCardContent>
-          {picture.id && <img className="dish" src={mediaUrl(picture.id)} alt={recipe.recipe.title} />}
-          <p><IonNote>{picture.note}</IonNote></p>
           {audio.intro && <p className="intro">{'\u201c'}{audio.intro}{'\u201d'}</p>}
           {audio.id && <audio controls src={mediaUrl(audio.id)} />}
           <p><IonNote>{audio.note}</IonNote></p>

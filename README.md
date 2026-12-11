@@ -33,8 +33,8 @@ with one Embabel agent that uses every capability:
 2. Object detection finds and boxes the ingredients.
 3. Reranking picks the most relevant tips from the sample's cooking notes.
 4. The chat model plans a recipe.
-5. Image generation draws the dish.
-6. Speech reads the recipe aloud.
+5. Speech reads the recipe aloud.
+6. Image generation draws the dish, which the page shows when it comes.
 
 Every model runs on your computer through Fornax4j, except the chat model, which can be any model Embabel supports.
 

@@ -7,8 +7,8 @@ export const STEPS = [
   { step: 'findIngredients', title: 'Find the ingredients', capability: 'Object detection' },
   { step: 'pickTips', title: 'Pick the cooking tips', capability: 'Reranking' },
   { step: 'planRecipe', title: 'Plan the recipe', capability: 'Chat' },
-  { step: 'drawDish', title: 'Draw the dish', capability: 'Image generation' },
   { step: 'readAloud', title: 'Read the recipe aloud', capability: 'Speech' },
+  { step: 'drawDish', title: 'Draw the dish', capability: 'Image generation' },
 ]
 
 const ICONS = {

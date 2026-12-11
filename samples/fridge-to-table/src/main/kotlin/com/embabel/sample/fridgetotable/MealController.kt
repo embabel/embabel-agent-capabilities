@@ -77,16 +77,16 @@ class MealController(
 
         AgentInvocation.builder(platform)
             .options(ProcessOptions(listeners = listOf(StepListener(run, steps))))
-            .build(Meal::class.java)
+            .build(ServedMeal::class.java)
             .runAsync(fridge, asked)
             .whenComplete { process, failure ->
-                val meal = process?.last(Meal::class.java)
-                if (meal != null) run.finished(meal)
+                val served = process?.last(ServedMeal::class.java)
+                if (served != null) run.finished(served)
                 else {
-                    logger.warn("Run {} made no meal", run.id, failure)
+                    logger.warn("Run {} stopped before its end", run.id, failure)
                     // The future wraps what the action threw: the page shows that one's message
                     val cause = (failure as? CompletionException)?.cause ?: failure
-                    run.failed(cause?.message ?: "The agent stopped without a meal")
+                    run.failed(cause?.message)
                 }
             }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(mapOf("id" to run.id))

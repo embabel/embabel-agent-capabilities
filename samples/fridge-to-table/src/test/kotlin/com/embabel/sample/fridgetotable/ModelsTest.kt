@@ -23,6 +23,8 @@ import org.mockito.Mockito
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -110,5 +112,15 @@ class ModelsTest {
         assertThrows<IllegalArgumentException> { DishSettings(size = 0) }
         assertThrows<IllegalArgumentException> { DishSettings(steps = 0) }
         assertNull(DishSettings(steps = null).steps)
+        assertThrows<IllegalArgumentException> { DishSettings(cfgScale = 0.0) }
+    }
+
+    @Test
+    fun `the dish settings for flux2-klein, as the README gives them, bind`() {
+        val settings = mapOf("fridge-to-table.dish.size" to "768", "fridge-to-table.dish.steps" to "12", "fridge-to-table.dish.cfg-scale" to "4")
+
+        val dish = Binder(MapConfigurationPropertySource(settings)).bind("fridge-to-table.dish", DishSettings::class.java).get()
+
+        assertEquals(DishSettings(size = 768, steps = 12, cfgScale = 4.0), dish)
     }
 }

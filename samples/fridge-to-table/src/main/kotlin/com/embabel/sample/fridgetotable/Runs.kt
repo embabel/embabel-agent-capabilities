@@ -35,8 +35,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 data class StepEvent(val step: String, val state: String, val model: String, val note: String? = null)
 
 /**
- * One run of the agent, and its event stream: a `step` event for each change of a step, then one `meal`
- * (the [Meal]) or `failed` (a message). A page that subscribes late is sent what it missed first.
+ * One run of the agent, and its event stream: a `step` event for each change of a step, then the `meal` (the [Meal],
+ * as soon as it is ready) and, once the dish is drawn, its `picture` (the [DishPicture]) or `pictureFailed` (a
+ * message). A run that stops before its meal ends with `failed` (a message) instead. A page that subscribes late is
+ * sent what it missed first.
  */
 class Run(val id: String = UUID.randomUUID().toString()) {
 
@@ -44,6 +46,7 @@ class Run(val id: String = UUID.randomUUID().toString()) {
     private val sent = mutableListOf<Pair<String, Any>>()
     private val subscribers = CopyOnWriteArrayList<SseEmitter>()
     private var over = false
+    private var served = false
 
     @Synchronized
     fun subscribe(emitter: SseEmitter) {
@@ -55,9 +58,33 @@ class Run(val id: String = UUID.randomUUID().toString()) {
 
     fun step(event: StepEvent) = publish("step" to event)
 
-    fun finished(meal: Meal) = publish("meal" to meal, last = true)
+    /** The meal, sent once, as soon as it is ready: the picture follows. */
+    @Synchronized
+    fun meal(meal: Meal) {
+        if (served || over) return
+        served = true
+        publish("meal" to meal)
+    }
 
-    fun failed(message: String) = publish("failed" to mapOf("message" to message), last = true)
+    /** The end of a run that made its meal: the meal, if it hasn't been sent, then its picture or why there is none. */
+    @Synchronized
+    fun finished(done: ServedMeal) {
+        meal(done.meal)
+        val picture = done.picture
+        if (picture.id != null) publish("picture" to picture, last = true)
+        else publishPictureFailed(picture.note)
+    }
+
+    /**
+     * The end of a run that stopped, and why, if known: before its meal, the run `failed`; after it, only the picture
+     * did, and the meal stands.
+     */
+    @Synchronized
+    fun failed(message: String?) =
+        if (served) publishPictureFailed(message ?: "The picture wasn't drawn")
+        else publish("failed" to mapOf("message" to (message ?: "The agent stopped without a meal")), last = true)
+
+    private fun publishPictureFailed(message: String) = publish("pictureFailed" to mapOf("message" to message), last = true)
 
     @Synchronized
     private fun publish(event: Pair<String, Any>, last: Boolean = false) {
@@ -85,9 +112,9 @@ class Run(val id: String = UUID.randomUUID().toString()) {
 
 /**
  * Turns the agent's action events into [StepEvent]s on a [Run]: `running` when an action starts, then what its
- * [StepOutcome] says.
+ * [StepOutcome] says. The [Meal], once an action has made it, goes to the run at once.
  *
- * @param models each step's model, by action name; other actions (the final `serve`) send nothing
+ * @param models each step's model, by action name; other actions (`plate` and the final `serve`) send no step
  */
 class StepListener(
     private val run: Run,
@@ -102,8 +129,10 @@ class StepListener(
             }
             is ActionExecutionResultEvent -> {
                 val step = event.action.shortName()
+                val result = event.agentProcess.lastResult()
+                if (result is Meal) return run.meal(result)
                 val model = models[step] ?: return
-                val outcome = event.agentProcess.lastResult() as? StepOutcome ?: return
+                val outcome = result as? StepOutcome ?: return
                 run.step(StepEvent(step, if (outcome.ran) "done" else "unavailable", model, outcome.note))
             }
             else -> {}
