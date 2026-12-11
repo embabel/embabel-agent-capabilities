@@ -15,6 +15,7 @@
  */
 package com.embabel.sample.fridgetotable
 
+import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.boot.test.context.SpringBootTest
@@ -22,11 +23,13 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
 import java.time.Duration
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * The whole flow against a real Fornax4j server, when `FORNAX_URL` is set: the bundled photo and voice note in, a
- * meal out. Every model is on the server, the chat model too (the `local` profile; `CHAT_MODEL`, default `qwen3-4b`):
+ * meal out; and a photo with toothpaste and dish soap in it, which stay out of the recipe and into Walter's words,
+ * three times, to show how steady the models are. Every model is on the server, the chat model too (the `local` profile; `CHAT_MODEL`, default `qwen3-4b`):
  *
  * ```
  * fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qwen3-4b \
@@ -69,5 +72,24 @@ class FridgeToTableIT {
         println(events.filter { it.name == "step" && it.json["state"].asString() == "done" }.joinToString("\n") { it.json["note"].asString() })
         println(meal)
         println(last.json)
+    }
+
+    @RepeatedTest(3)
+    fun `toothpaste and dish soap in the fridge stay out of the recipe, and Walter remarks on them`() {
+        val client = RunClient("http://127.0.0.1:$port", Duration.ofMinutes(15))
+        val photo = checkNotNull(javaClass.getResource("/fridge-not-food.jpg")).readBytes()
+
+        val events = client.events(client.start(photo to "image/jpeg", request = "Something quick"))
+
+        val meal = events.single { it.name == "meal" }.json
+        val notFood = meal["ingredients"]["notFood"].values().map { it.asString() }
+        val recipe = meal["recipe"]["recipe"].let { (it["ingredients"].values() + it["steps"].values()).joinToString(" ") { each -> each.asString() }.lowercase() }
+        val script = meal["audio"]["script"].asString()
+        println("not food: $notFood\nrecipe: $recipe\nWalter: $script")
+        for (thing in listOf("toothpaste", "soap")) {
+            assertTrue(notFood.any { thing in it }, "not food: $notFood")
+            assertFalse(thing in recipe, recipe)
+            assertTrue(thing in script.lowercase(), script)
+        }
     }
 }

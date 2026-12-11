@@ -27,6 +27,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
+import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
+import javax.sound.sampled.AudioSystem
+import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -117,8 +122,9 @@ class FridgeToTableAgentTest {
 
         val ingredients = agent().findIngredients(shelves)
 
-        // Two questions to the model for each photo: which foods it sees, then where each one is
-        assertEquals(6, fornax.paths.count { it == "/v1/chat/completions" })
+        // Three questions to the model for each photo: which foods it sees, where each one is, and what it sees that
+        // isn't food (none, so no boxes for those)
+        assertEquals(9, fornax.paths.count { it == "/v1/chat/completions" })
         assertEquals(listOf("top.png", "middle.png", "drawer.png"), ingredients.photos.map { it.photoId })
         assertTrue(ingredients.photos.all { it.found.size == 2 }, "${ingredients.photos}")
         val marked = ingredients.photos.map { assertNotNull(it.markedPhotoId) }
@@ -224,6 +230,7 @@ class FridgeToTableAgentTest {
 
         assertEquals("Read aloud by kokoro, on the agent's own GPU", audio.note)
         assertNull(audio.intro)
+        assertNull(audio.script)
         assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
         val sent = fornax.bodies.getValue("/v1/audio/speech")
         assertTrue("Step 2. Cook them with the spinach." in sent, sent)
@@ -240,6 +247,110 @@ class FridgeToTableAgentTest {
         expectResponse(walterSays)
         agent(speaking = walter).readAloud(omelette, ingredients, this)
         llmInvocations.single().prompt
+    }
+
+    @Test
+    fun `what isn't food is found apart, even when the model takes it for food, and never reaches the recipe or the tips`() {
+        val server = StubFornax(
+            seen = """["eggs", "dish soap"]""",
+            found = """[{"bbox_2d": [100, 200, 300, 400], "label": "eggs"}, {"bbox_2d": [500, 250, 750, 600], "label": "dish soap"}]""",
+        ).apply {
+            notFoodSeen = """["toothpaste"]"""
+            notFoodFound = """[{"bbox_2d": [600, 600, 800, 700], "label": "toothpaste"}]"""
+        }
+        val agent = agent(server)
+
+        val ingredients = agent.findIngredients(photos)
+
+        assertEquals(listOf("eggs"), ingredients.names)
+        assertEquals(listOf("toothpaste", "dish soap"), ingredients.notFood)
+        assertEquals(listOf("eggs"), ingredients.photos.single().found.map { it.label })
+        assertEquals("1 ingredient found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+        assertTrue(fornax.questions.any { it.startsWith("List the ${NotFood.KIND}") }, "${fornax.questions}")
+
+        agent.pickTips(Request("", "None"), ingredients)
+        val query = fornax.bodies.getValue("/v1/rerank").substringBefore("\"documents\"")
+        val context = FakeOperationContext()
+        context.expectResponse(omelette.recipe)
+        agent.planRecipe(Request("", "None"), ingredients, Tips(emptyList(), "Tips"), context)
+        val planned = context.llmInvocations.single().prompt
+        for (notFood in listOf("toothpaste", "soap")) {
+            assertFalse(notFood in query, query)
+            assertFalse(notFood in planned, planned)
+        }
+        val walterHears = walterPrompt(ingredients)
+        assertTrue("hardly anything in their fridge (eggs)" in walterHears, walterHears)
+        assertTrue("and not food: toothpaste, dish soap." in walterHears, walterHears)
+        assertTrue("he never suggests cooking with them, tasting them or adding them to anything" in walterHears, walterHears)
+    }
+
+    @Test
+    fun `Walter speaks at his speed, in a voice moved by his pitch, at his pace, and plain is neither`() {
+        val tone = StubFornax.tone(220.0, 1.0)
+        val agent = agent(StubFornax(speech = tone), speaking = walter.copy(walterSpeed = 0.85f, walterPitchSemitones = -3.0))
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        val audio = agent.readAloud(omelette, eggsAndSpinach, context)
+
+        assertTrue("\"speed\":0.85" in fornax.bodies.getValue("/v1/audio/speech"), fornax.bodies.getValue("/v1/audio/speech"))
+        val saved = assertNotNull(store.load(assertNotNull(audio.id)))
+        assertFalse(saved.bytes.contentEquals(tone))
+        assertEquals(24000L, AudioSystem.getAudioInputStream(saved.bytes.inputStream()).frameLength)
+
+        val plain = agent(StubFornax(speech = tone), speaking = SpeechChoices(Persona.PLAIN, walterSpeed = 0.85f, walterPitchSemitones = -3.0, walterEq = true, walterPeakDbfs = -1.0))
+            .readAloud(omelette, eggsAndSpinach, FakeOperationContext())
+        assertFalse("\"speed\"" in fornax.bodies.getValue("/v1/audio/speech"))
+        assertTrue(assertNotNull(store.load(assertNotNull(plain.id))).bytes.contentEquals(tone))
+    }
+
+    @Test
+    fun `fractions and abbreviations are spoken as words, as Walter and plain, while his script is kept as written`() {
+        val halved = PlannedRecipe(Recipe("Rice", listOf("1/2 cup rice", "1 tbsp oil"), listOf("Fry 3-4 min at 180°C."), 15), "Recipe written")
+        agent().readAloud(halved, eggsAndSpinach, FakeOperationContext())
+        val plain = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue("half a cup rice, 1 tablespoon oil" in plain && "Fry 3 to 4 minutes at 180 degrees Celsius." in plain, plain)
+
+        val context = FakeOperationContext()
+        val says = SpokenScript("Ohhh, man... rice.", "Ohhh, man... rice. Grab 1 1/2 tbsp oil.")
+        context.expectResponse(says)
+        val audio = agent(speaking = walter).readAloud(halved, eggsAndSpinach, context)
+
+        val sent = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue("Grab one and a half tablespoons oil." in sent, sent)
+        assertEquals(says.script, audio.script)
+    }
+
+    @Test
+    fun `Walter's voice is equalised and raised to his peak, after its pitch shift`() {
+        val tone = Pcm16.of(Media.wav(StubFornax.tone(220.0, 1.0)))
+        val quiet = Pcm16(tone.rate, tone.channels.map { samples -> FloatArray(samples.size) { samples[it] / 20 } }).wav()
+        val agent = agent(StubFornax(speech = quiet.bytes), speaking = walter.copy(walterPitchSemitones = -2.5, walterEq = true, walterPeakDbfs = -1.0))
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        val audio = agent.readAloud(omelette, eggsAndSpinach, context)
+
+        val saved = Pcm16.of(assertNotNull(store.load(assertNotNull(audio.id)))).channels.single()
+        assertEquals(24000, saved.size)
+        val peak = 20 * log10(saved.maxOf(::abs) / 32767.0)
+        assertTrue(abs(peak + 1) <= 0.1, "peaked at $peak dBFS")
+    }
+
+    @Test
+    fun `a blank walter-peak-dbfs in the settings binds to null, and a set one to its number`() {
+        fun bound(peak: String) = Binder(MapConfigurationPropertySource(mapOf("fridge-to-table.speech.persona" to "walter", "fridge-to-table.speech.walter-peak-dbfs" to peak)))
+            .bind("fridge-to-table.speech", SpeechChoices::class.java).get()
+
+        assertNull(bound("").walterPeakDbfs)
+        assertEquals(-1.0, bound("-1").walterPeakDbfs)
+    }
+
+    @Test
+    fun `Walter's speed, pitch shift and peak are checked when set`() {
+        assertFailsWith<IllegalArgumentException> { SpeechChoices(walterSpeed = 5f) }
+        assertFailsWith<IllegalArgumentException> { SpeechChoices(walterPitchSemitones = -13.0) }
+        assertFailsWith<IllegalArgumentException> { SpeechChoices(walterPeakDbfs = 0.5) }
     }
 
     @Test
@@ -287,6 +398,7 @@ class FridgeToTableAgentTest {
         val audio = agent(speaking = walter).readAloud(omelette, eggsAndSpinach, context)
 
         assertEquals(walterSays.intro, audio.intro)
+        assertEquals(walterSays.script, audio.script)
         assertEquals("Read aloud as Walter by kokoro, on the agent's own GPU, in words by a-hosted-model", audio.note)
         assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
         val sent = fornax.bodies.getValue("/v1/audio/speech")
@@ -310,7 +422,7 @@ class FridgeToTableAgentTest {
 
         val sparse = walterPrompt(one)
         assertTrue("hardly anything in their fridge (eggs)" in sparse, sparse)
-        assertTrue("not much there" in sparse, sparse)
+        assertTrue("not much in there" in sparse, sparse)
         assertTrue("hardly anything in their fridge (nothing recognisable)" in walterPrompt(Ingredients(emptyList(), "No ingredients found")))
         val full = walterPrompt(three)
         assertTrue("In their fridge: eggs, spinach, lemon." in full, full)
@@ -451,7 +563,7 @@ class FridgeToTableAgentTest {
 
         assertEquals(emptyList(), ingredients.photos.single().found)
         assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
-        assertEquals(1, fornax.questions.size)
+        assertEquals(listOf("List the foods", "List the non-food"), fornax.questions.map { it.substringBefore(" and").substringBefore(" items") })
     }
 
     @Test

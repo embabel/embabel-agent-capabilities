@@ -40,8 +40,13 @@ fridge-to-table:
     steps: 8
     cfg-scale: 1
 
-  # Who reads the recipe aloud: walter, a laid-back cook who says it his own way (the chat model writes his words,
-  # and the page shows his first line), or plain, the recipe as written, in the speech model's default voice.
+  # Who reads the recipe aloud: walter, a laid-back, slightly unhinged cook who says it his own way (the chat model
+  # writes his words, and the page shows his first line), or plain, the recipe as written, in the speech model's
+  # default voice, at its own pace.
   speech:
     persona: ${PERSONA:walter}
-    walter-voice: am_michael   # one of kokoro's voices
+    walter-voice: am_onyx         # one of kokoro's voices
+    walter-speed: 0.85            # 1 is the speech model's own pace
+    walter-pitch-semitones: -2.5  # his voice moved down 2.5 semitones, keeping his pace; 0 for the voice as it is
+    walter-eq: true               # then clearer on small speakers: high-pass 140 Hz, +4 dB at 2.5 kHz, +3 dB at 5 kHz
+    walter-peak-dbfs: -1          # then raised until his loudest sample is 1 dB below full scale; blank to leave it

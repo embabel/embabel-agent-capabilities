@@ -59,9 +59,48 @@ class MealControllerTest {
     @Autowired
     lateinit var dish: DishSettings
 
+    @Autowired
+    lateinit var speaking: SpeechChoices
+
     @Test
     fun `the dish's picture is set in application yml, 512x512 at 8 steps and a guidance scale of 1`() {
         assertEquals(DishSettings(size = 512, steps = 8, cfgScale = 1.0), dish)
+    }
+
+    @Test
+    fun `Walter reads by default, as application yml sets it, in am_onyx, at 85 percent of the pace, 2,5 semitones down, equalised, peaking at -1 dBFS`() {
+        assertEquals(
+            SpeechChoices(Persona.WALTER, walterVoice = "am_onyx", walterSpeed = 0.85f, walterPitchSemitones = -2.5, walterEq = true, walterPeakDbfs = -1.0),
+            speaking,
+        )
+    }
+
+    @Test
+    fun `what isn't food in the photo is listed apart, kept out of the recipe, and Walter remarks on it`() {
+        fornax.notFoodSeen = """["toothpaste", "dish soap"]"""
+        fornax.notFoodFound = """[{"bbox_2d": [240, 560, 450, 720], "label": "toothpaste"}, {"bbox_2d": [610, 360, 730, 680], "label": "dish soap"}]"""
+        fornax.prompts.clear()
+        try {
+            val events = client.events(client.start(photo = StubFornax.PICTURE to "image/png", request = "Something quick"))
+
+            val meal = events.single { it.name == "meal" }.json
+            assertEquals(listOf("toothpaste", "dish soap"), meal["ingredients"]["notFood"].values().map { it.asString() })
+            assertEquals(listOf("eggs", "spinach"), meal["ingredients"]["photos"][0]["found"].values().map { it["label"].asString() })
+            val recipe = meal["recipe"]["recipe"].toString()
+            val planned = fornax.prompts.single { "Plan one dish" in it }
+            val walter = fornax.prompts.single { "You are Walter" in it }
+            for (notFood in listOf("toothpaste", "dish soap")) {
+                assertFalse(notFood in recipe, recipe)
+                assertFalse(notFood in planned, planned)
+                assertTrue(notFood in walter, walter)
+            }
+            val script = meal["audio"]["script"].asString()
+            assertTrue("Whoa, toothpaste, dish soap, man." in script, script)
+            assertTrue(script in fornax.bodies.getValue("/v1/audio/speech"))
+        } finally {
+            fornax.notFoodSeen = "[]"
+            fornax.notFoodFound = "[]"
+        }
     }
 
     @Test

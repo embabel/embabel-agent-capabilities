@@ -144,9 +144,24 @@ describe('App', () => {
     expect(page.querySelectorAll('.marked .box')).toHaveLength(1)
     expect([...page.querySelectorAll('ion-note')].map((each) => each.textContent))
       .toEqual(['Found by the detector', 'Written by the chat model', 'Drawn by the image model', 'Read by the voice model'])
-    // Walter's first line opens the meal, before the cards
-    expect(page.querySelector('ion-content').querySelector('.intro, ion-card').className).toBe('intro')
+    // Walter's first line sits right under the "In your fridge" title, inside the first card's header
+    const title = page.querySelector('ion-card-title')
+    expect(title.nextElementSibling.className).toBe('intro')
+    expect(page.querySelector('.intro').closest('ion-card-header')).toBe(title.closest('ion-card-header'))
     expect(page.querySelector('.intro').textContent).toBe('“Hey, soup, man.”')
+  })
+
+  it('lists what the photos show that isn\'t food in one line under them', async () => {
+    const runs = api()
+    const { container } = await renderApp(<App />)
+    await planned(container, '')
+
+    await runs[0].send('meal', { ...meal, ingredients: { photos: [], notFood: ['toothpaste', 'dish soap'], note: 'Found by the detector' } })
+
+    const line = shown(container).querySelector('.not-food')
+    expect(line.textContent).toBe('Not food: toothpaste, dish soap')
+    expect(line.closest('ion-card').querySelector('ion-card-title').textContent).toBe('In your fridge')
+    expect(line.previousElementSibling.className).toContain('marked-row')
   })
 
   it('says nothing of what was asked in the result when nothing was', async () => {
@@ -154,13 +169,16 @@ describe('App', () => {
     const { container } = await renderApp(<App />)
     await planned(container, '')
 
-    await runs[0].send('meal', { ...meal, request: { text: '', note: 'None' }, audio: { id: null, note: 'Not read' } })
+    await runs[0].send('meal', {
+      ...meal, request: { text: '', note: 'None' }, audio: { id: null, note: 'Not read' }, ingredients: { ...meal.ingredients, notFood: [] },
+    })
 
     expect(shown(container).querySelector('ion-card ion-card-title').textContent).toBe('In your fridge')
     expect(shown(container).querySelector('ion-card').querySelector('ion-card-subtitle')).toBeNull()
     expect(shown(container).textContent).not.toContain('You asked')
     expect(shown(container).querySelector('audio')).toBeNull()
     expect(shown(container).querySelector('.narration-card').textContent).toContain('Not read')
+    expect(shown(container).querySelector('.not-food')).toBeNull()   // nothing but food (the server's empty list), so no line for it
   })
 
   describe('an empty fridge', () => {

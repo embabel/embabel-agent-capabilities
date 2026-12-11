@@ -30,7 +30,8 @@ import kotlin.test.assertTrue
 
 /**
  * Finding the ingredients against a real Fornax4j server's vision model, when `FORNAX_URL` is set: the foods in each
- * photo are found, and none that isn't there, and a photo stored on its side has its boxes where the upright one does.
+ * photo are found, and none that isn't there, what isn't food is found apart, and a photo stored on its side has its
+ * boxes where the upright one does.
  * The tests of what is found run three times, to show how steady the model is.
  *
  * ```
@@ -77,6 +78,18 @@ class FindIngredientsIT {
             val apart = maxOf(abs(want.left - got.left), abs(want.top - got.top), abs(want.right - got.right), abs(want.bottom - got.bottom))
             assertTrue(apart < 0.05, "$food: $got on the turned photo, $want on the plain one")
         }
+    }
+
+    @RepeatedTest(3)
+    fun `toothpaste and dish soap among the food are found as not food, and never as ingredients`() {
+        val ingredients = ingredients("fridge-not-food.jpg")
+        println("not food: ${ingredients.notFood}")
+
+        for (expected in listOf("toothpaste", "soap")) {
+            assertTrue(ingredients.notFood.any { expected in it }, "not food: ${ingredients.notFood}")
+            assertTrue(ingredients.names.none { expected in it }, "ingredients: ${ingredients.names}")
+        }
+        for (expected in listOf("egg", "tomato", "carrot")) assertTrue(ingredients.names.any { expected in it }, "ingredients: ${ingredients.names}")
     }
 
     @RepeatedTest(3)
