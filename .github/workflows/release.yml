@@ -29,5 +29,7 @@ jobs:
           servers: ${{secrets.EMBABEL_ARTIFACTORY}}
       # Tested before it is deployed. The live tests (*IT) need a model server and stay out, as in Build.
       # The sample sets maven.deploy.skip, so only the library's modules are deployed.
+      # deployAtEnd uploads nothing until every module has built and passed its tests: a release can't be
+      # overwritten, so a failure part-way must not leave some modules published.
       - name: Build, test and deploy
-        run: mvn -U -B clean deploy
+        run: mvn -U -B -DdeployAtEnd=true clean deploy
