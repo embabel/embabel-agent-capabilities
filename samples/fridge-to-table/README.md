@@ -4,7 +4,7 @@ Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and s
 Table finds the ingredients, plans a recipe, reads it aloud and draws the dish. One
 [Embabel](https://github.com/embabel/embabel-agent) agent does it, using every capability in this library.
 
-![Fridge to Table on a phone: the steps, each naming its model, then the marked photo and the recipe](screenshot.jpg)
+![Fridge to Table on a phone: the results page, with the steps, each naming its model, then the marked photos, the recipe, the dish and its reading](screenshot.jpg)
 
 ## What it does
 
