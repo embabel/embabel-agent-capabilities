@@ -69,6 +69,7 @@ Or call a capability from code:
 ```kotlin
 val pictures = imageGeneration.generateImages(ImageRequest("a bowl of green curry", width = 768))
 val found = objectDetection.detectObjects(DetectionRequest(photo))    // labels and boxes
+val foods = objectDetection.detectObjects(DetectionRequest(photo, kind = "foods"))   // only the foods it sees
 val best = reranking.rerank(RerankRequest("how do I keep basil fresh?", passages, topN = 3))
 val model = capabilityRegistry.preferred(Capability.SPEECH)          // loaded models first, then cold ones
 ```
@@ -84,7 +85,20 @@ names match that listing: `image`, `image_edit`, `speech`, `transcription`, `rer
 
 Object detection today asks a vision model for boxes and reads its answer in Qwen3-VL's format: boxes on a 0 to 1000
 grid over the picture. A model that answers on another grid would put its boxes in the wrong place, so name a Qwen3-VL
-model (`DetectionRequest(photo, model = "qwen3-vl-4b")`, say).
+model (`DetectionRequest(photo, model = "qwen3-vl-4b")`, say). Its boxes carry no score.
+
+Boxes are on the picture as it is shown. A phone often stores a photo on its side, with an EXIF tag that says how to
+turn it; browsers turn it, but a model reads the stored pixels. So a JPEG whose tag says to turn it is turned before the
+model sees it. Turn it yourself with `Media.upright()` before you draw on it or show it, and use the turned picture from
+then on: it is saved again as a JPEG without its EXIF, which also leaves out the photo's other metadata, such as where
+it was taken.
+
+A vision model asked to find a thing by name (`lookFor`) tends to box something for it, even when it isn't in the
+picture. When the picture may hold any of many things, give a `kind` instead, such as `foods` or `tools`: the model first
+names the things of that kind it sees, at most 20, then boxes only those. Each box is labelled with the name the model
+first gave (`carrot`, even where it boxes `carrots`), and a box labelled with any other name is left out. That is two
+calls to the model instead of one, and none for boxes when it sees nothing of the kind. A box the model repeats exactly
+(once named as it was first given) is kept once, whichever way it is asked.
 
 ## Build
 

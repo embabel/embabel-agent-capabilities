@@ -69,10 +69,15 @@ class RunClient(private val base: String, private val timeout: Duration = Durati
     }
 
     /** The media's MIME type, checking it can be fetched. */
-    fun media(id: String): String {
+    fun media(id: String): String = fetch(id).headers().firstValue("Content-Type").orElse("")
+
+    /** The media's bytes. */
+    fun mediaBytes(id: String): ByteArray = fetch(id).body()
+
+    private fun fetch(id: String): HttpResponse<ByteArray> {
         val response = http.send(HttpRequest.newBuilder(URI.create("$base/api/media/$id")).build(), HttpResponse.BodyHandlers.ofByteArray())
         check(response.statusCode() == 200 && response.body().isNotEmpty()) { "Media $id answered ${response.statusCode()}" }
-        return response.headers().firstValue("Content-Type").orElse("")
+        return response
     }
 
     fun status(path: String): Int =

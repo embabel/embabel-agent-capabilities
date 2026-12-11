@@ -33,6 +33,13 @@ class ObjectDetectionTest {
     }
 
     @Test
+    fun `a request looks for named things or a kind of thing, not both, and a kind isn't blank`() {
+        assertThrows<IllegalArgumentException> { DetectionRequest(picture, lookFor = listOf("cup"), kind = "foods") }
+        assertThrows<IllegalArgumentException> { DetectionRequest(picture, kind = " ") }
+        assertEquals("foods", DetectionRequest(picture, kind = "foods").kind)
+    }
+
+    @Test
     fun `a box is in fractions, with a positive width and height`() {
         assertThrows<IllegalArgumentException> { Box(0.0, 0.0, 1.5, 1.0) }
         assertThrows<IllegalArgumentException> { Box(0.5, 0.0, 0.5, 1.0) }

@@ -20,6 +20,7 @@ import com.embabel.agent.capabilities.DetectedObject
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VisionGroundingTest {
@@ -77,5 +78,52 @@ class VisionGroundingTest {
     fun `asks for every object, or for the things named`() {
         assertTrue("every distinct object" in VisionGrounding.prompt(emptyList()))
         assertTrue("cup, keyboard" in VisionGrounding.prompt(listOf("cup", "keyboard")))
+    }
+
+    @Test
+    fun `reads on past a stray entry that breaks the list, as Qwen3-VL 4B sometimes writes`() {
+        val answer = """[{"bbox_2d": [488, 494, 578, 534], "label": "carrot"}, "578, 494, 618, 528", "carrot"], """ +
+            """{"bbox_2d": [238, 320, 536, 530], "label": "lettuce"}, {"bbox_2d": [48, 230, 242, 530], "label": "milk"}]"""
+
+        assertEquals(listOf("carrot", "lettuce", "milk"), VisionGrounding.objects(answer, json).map { it.label })
+    }
+
+    @Test
+    fun `an entry repeated exactly is kept once`() {
+        val answer = """[{"bbox_2d": [10, 20, 30, 40], "label": "apple"}, {"bbox_2d": [10, 20, 30, 40], "label": "apple"},
+            {"bbox_2d": [10, 20, 30, 40], "label": "pear"}]"""
+
+        assertEquals(listOf("apple", "pear"), VisionGrounding.objects(answer, json).map { it.label })
+    }
+
+    @Test
+    fun `asks for the things of a kind it sees, by name`() {
+        assertTrue("List the foods and drinks you can see in this picture" in VisionGrounding.namesPrompt(" foods and drinks "))
+    }
+
+    @Test
+    fun `reads the names it sees, trimmed, lowercased, each once, short, and at most twenty`() {
+        val answer = "Sure:\n```json\n[\" Milk \", \"carrot\", \"milk\", 3, \" \", {\"name\": \"jam\"}, \"green   lettuce\", \"${"x".repeat(41)}\"]\n```"
+
+        assertEquals(listOf("milk", "carrot", "green lettuce"), VisionGrounding.names(answer, json))
+        assertEquals(20, VisionGrounding.names(json.writeValueAsString(List(30) { "food $it" }), json).size)
+    }
+
+    @Test
+    fun `names cut short at the token limit keep those before the cut, and no list is no names`() {
+        assertEquals(listOf("milk", "carrot"), VisionGrounding.names("""["milk", "carrot", "lett""", json))
+        assertEquals(emptyList(), VisionGrounding.names("I see milk.", json))
+        assertEquals(emptyList(), VisionGrounding.names("[]", json))
+    }
+
+    @Test
+    fun `a label is one of the names asked for, in either case or spacing, singular or plural`() {
+        val names = listOf("carrot", "tomatoes", "milk", "green lettuce")
+
+        assertEquals("carrot", VisionGrounding.nameOf("Carrots", names))
+        assertEquals("tomatoes", VisionGrounding.nameOf("tomato", names))
+        assertEquals("milk", VisionGrounding.nameOf(" milk ", names))
+        assertEquals("green lettuce", VisionGrounding.nameOf("green  lettuce", names))
+        for (label in listOf("egg", "cheese", "carrot cake", "mil")) assertNull(VisionGrounding.nameOf(label, names), label)
     }
 }

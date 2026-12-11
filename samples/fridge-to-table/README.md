@@ -14,14 +14,14 @@ action per step. Embabel plans their order from what each one takes and makes.
 | Step | Capability | Model |
 |---|---|---|
 | `transcribeRequest`: write down the voice note (skipped when the request is typed, or nothing is asked) | `Transcription` | `whisper-base.en` |
-| `findIngredients`: find the ingredients, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
+| `findIngredients`: find the foods and drinks in the photo, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `drawDish`: draw the finished dish | `ImageGeneration` | `flux2-klein` |
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
-names the model that did it, and where it ran: "Ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
+names the model that did it, and where it ran: "3 ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
 the agent runs on, not the phone; a Fornax4j server at any other address reads "on" that host's name), or for a hosted
 chat model, "hosted by" the provider Embabel is configured with. If a model is missing or can't run, only its own
 step says so and the rest carry on. Without an image model, for example, the recipe still comes, just with no picture.
@@ -29,6 +29,13 @@ step says so and the rest carry on. Without an image model, for example, the rec
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
 in the fridge alone.
+
+The vision model first lists the foods and drinks it sees in the photo, then boxes only those, so it finds what is in
+your fridge rather than looking for a fixed list. A box is left out when it covers nearly the whole photo (the model
+couldn't place the food), when it is round the same place as one before it (the model named one thing twice), or when
+the model scores it low (`qwen3-vl-4b` gives no score). A photo a phone stored on its side is turned the way up it is
+shown as it arrives (`Media.upright()`), so the boxes, the marked photo and the photo the page shows agree. The count in "3 ingredients found" is of the kinds of food
+whose boxes are kept: two carrots are one ingredient.
 
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
@@ -151,10 +158,22 @@ fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m flux2-klein -m qwen
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
 ```
 
+Another live test, `FindIngredientsIT`, needs only `qwen3-vl-4b`. It finds the ingredients in both photos below, three
+times each: the foods in each are found, and no egg or cheese in the one that has none. It also checks that
+`fridge-turned.jpg` has its boxes in the same places as `fridge.jpg`.
+
+```sh
+FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
+```
+
 ## Credits
 
 - The fridge photo, [`fridge.jpg`](src/test/resources/fridge.jpg), was made for this sample with FLUX.2 [klein] 4B
   (`flux2-klein`) on Fornax4j.
+- [`fridge-turned.jpg`](src/test/resources/fridge-turned.jpg) is `fridge.jpg` stored on its side, with the EXIF tag
+  that turns it upright, as a phone stores a photo.
+- The photo of a home fridge with no eggs or cheese, [`fridge-at-home.jpg`](src/test/resources/fridge-at-home.jpg), was
+  made for this sample with FLUX.2 [klein] 4B (`flux2-klein`) on Fornax4j.
 - The voice note, [`request.wav`](src/test/resources/request.wav) ("Something quick and vegetarian for two, please.
   Nothing too spicy."), was spoken for this sample by Kokoro 82M (`kokoro`, voice `af_heart`) on Fornax4j.
 - The cooking notes were written for this sample.

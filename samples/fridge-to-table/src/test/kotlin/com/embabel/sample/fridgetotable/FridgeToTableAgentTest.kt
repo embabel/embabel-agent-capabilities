@@ -90,7 +90,7 @@ class FridgeToTableAgentTest {
 
         assertEquals(listOf("eggs", "spinach"), ingredients.names)
         assertEquals(Box(0.1, 0.2, 0.3, 0.4), ingredients.found.first().box)
-        assertEquals("Ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+        assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val marked = assertNotNull(store.load(assertNotNull(ingredients.markedPhotoId)))
         assertEquals(Media.PNG, marked.mimeType)
     }
@@ -308,9 +308,72 @@ class FridgeToTableAgentTest {
 
     @Test
     fun `the detection model's second name for the same thing is left out`() {
-        val agent = agent(StubFornax(found = """[{"bbox_2d": [440, 363, 666, 667], "label": "spinach"}, {"bbox_2d": [440, 363, 666, 667], "label": "lettuce"}]"""))
+        val agent = agent(StubFornax(
+            seen = """["spinach", "lettuce"]""",
+            found = """[{"bbox_2d": [440, 363, 666, 667], "label": "spinach"}, {"bbox_2d": [445, 360, 666, 670], "label": "lettuce"}]""",
+        ))
 
         assertEquals(listOf("spinach"), agent.findIngredients(photo).names)
+    }
+
+    @Test
+    fun `only the foods the model says it sees are looked for, and a box for any other is left out`() {
+        val agent = agent(StubFornax(
+            seen = """["milk", "carrot"]""",
+            found = """[{"bbox_2d": [100, 250, 260, 530], "label": "milk"}, {"bbox_2d": [490, 490, 570, 530], "label": "carrot"},
+                {"bbox_2d": [520, 465, 650, 500], "label": "carrot"}, {"bbox_2d": [600, 600, 700, 700], "label": "egg"}]""",
+        ))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertEquals(listOf("milk", "carrot", "carrot"), ingredients.found.map { it.label })
+        assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+        val (asked, located) = fornax.questions
+        assertTrue("List the foods and drinks you can see" in asked, asked)
+        assertTrue("every one you can see: milk, carrot." in located, located)
+    }
+
+    @Test
+    fun `a box round the whole photo, or round the same place as one before, is left out`() {
+        val agent = agent(StubFornax(
+            seen = """["milk", "lettuce", "jam"]""",
+            found = """[{"bbox_2d": [0, 0, 1000, 1000], "label": "jam"}, {"bbox_2d": [100, 250, 260, 530], "label": "milk"},
+                {"bbox_2d": [105, 250, 260, 535], "label": "milk"}, {"bbox_2d": [260, 330, 530, 525], "label": "lettuce"}]""",
+        ))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertEquals(listOf("milk", "lettuce"), ingredients.found.map { it.label })
+        assertEquals("2 ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+    }
+
+    @Test
+    fun `a box with a low score is left out, and one with no score is kept`() {
+        val placed = FridgeToTableAgent.placed(listOf(
+            DetectedObject("egg", Box(0.1, 0.1, 0.2, 0.2), 0.1),
+            DetectedObject("milk", Box(0.3, 0.1, 0.4, 0.4), 0.9),
+            DetectedObject("carrot", Box(0.5, 0.5, 0.6, 0.6)),
+        ))
+
+        assertEquals(listOf("milk", "carrot"), placed.map { it.label })
+    }
+
+    @Test
+    fun `one food found is counted in the singular`() {
+        val agent = agent(StubFornax(seen = """["milk"]""", found = """[{"bbox_2d": [100, 250, 260, 530], "label": "milk"}]"""))
+
+        assertEquals("1 ingredient found by qwen3-vl-4b, on the agent's own GPU", agent.findIngredients(photo).note)
+    }
+
+    @Test
+    fun `when the model sees no food, it isn't asked for boxes`() {
+        val agent = agent(StubFornax(seen = "[]"))
+
+        val ingredients = agent.findIngredients(photo)
+
+        assertEquals(emptyList(), ingredients.found)
+        assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
+        assertEquals(1, fornax.questions.size)
     }
 
     @Test
