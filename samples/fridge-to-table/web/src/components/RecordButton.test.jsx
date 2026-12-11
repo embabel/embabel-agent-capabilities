@@ -191,13 +191,16 @@ describe('RecordButton', () => {
   it('says so plainly, and releases the microphone, when the browser can\'t record it', async () => {
     const { track, open } = microphone()
     vi.stubGlobal('MediaRecorder', class { constructor() { throw new Error('No codec') } })
-    const { container } = render(<RecordButton onRecorded={vi.fn()} />)
+    const onFailed = vi.fn()
+    const { container } = render(<RecordButton onRecorded={vi.fn()} onFailed={onFailed} />)
 
     await tap(container)
     await open()
 
     expect(container.querySelector('.problem').textContent).toBe("The microphone can't be recorded here: No codec")
+    expect(onFailed).not.toHaveBeenCalled() // another try won't help: planning from what's typed, or nothing, goes on
     expect(track.stop).toHaveBeenCalled()
+    expect(audio.closed).toBe(1)
     expect(button(container).textContent).toBe('Tap to speak your request')
   })
 
@@ -212,6 +215,7 @@ describe('RecordButton', () => {
 
     expect(onRecorded).not.toHaveBeenCalled()
     expect(track.stop).toHaveBeenCalled()
+    expect(audio.closed).toBe(1)
     expect(button(container).textContent).toBe('Tap to speak your request')
   })
 
@@ -288,16 +292,18 @@ describe('RecordButton', () => {
     expect(track.stop).toHaveBeenCalled()
   })
 
-  it('says so plainly, and lets the page know, when the microphone is refused or missing', async () => {
+  it('says so plainly when the microphone is refused or missing, without holding up the run', async () => {
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => { throw new Error('Permission denied') } } })
     vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('AudioContext', FakeAudioContext)
     const onFailed = vi.fn()
     const { container } = render(<RecordButton onRecorded={vi.fn()} onFailed={onFailed} />)
 
     await tap(container)
 
     expect(container.querySelector('.problem').textContent).toBe("The microphone isn't available: Permission denied")
-    expect(onFailed).toHaveBeenCalledTimes(1)
+    expect(onFailed).not.toHaveBeenCalled()
+    expect(audio.closed).toBe(1)
     expect(button(container).textContent).toBe('Tap to speak your request')
   })
 })

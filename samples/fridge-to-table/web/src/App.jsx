@@ -45,7 +45,7 @@ export default function App() {
     }
   }
 
-  /** A new photo after a meal starts a new one: what was asked for the last meal goes with it. */
+  /** A new photo after a run starts a new one: the old run is no longer followed, and what was asked for it goes. */
   function photographed(file) {
     if (steps !== null) {
       stopFollowing.current()
@@ -69,15 +69,19 @@ export default function App() {
     setMeal(null)
     setProblem(null)
     setSteps({})
+    // A new photo, or the page going, while the run is starting: it isn't followed
+    let stopped = false
+    stopFollowing.current = () => { stopped = true }
     try {
       const id = await startRun({ photo, voice, request: request.trim() })
+      if (stopped) return
       stopFollowing.current = followRun(id, {
         onStep: (event) => setSteps((all) => ({ ...all, [event.step]: event })),
         onMeal: setMeal,
         onFailed: ({ message }) => setProblem(message),
       })
     } catch (e) {
-      setProblem(e.message)
+      if (!stopped) setProblem(e.message)
     }
   }
 

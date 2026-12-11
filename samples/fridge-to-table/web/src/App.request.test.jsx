@@ -9,10 +9,16 @@ vi.mock('@ionic/react', async (actual) => ({
     <textarea value={value} placeholder={placeholder} disabled={disabled} onChange={(event) => onIonInput({ detail: { value: event.target.value } })} />
   ),
 }))
-// The record button, as one whose recording always fails, as when the browser records nothing
+// The record button, as one whose recording fails (as when the browser records nothing), or gives one that can't be read
 vi.mock('./components/RecordButton.jsx', async (actual) => ({
   ...(await actual()),
-  default: ({ onFailed }) => <button type="button" className="fake-record" onClick={onFailed}>Record</button>,
+  default: ({ onRecorded, onFailed }) => (
+    <>
+      <button type="button" className="fake-record" onClick={onFailed}>Record</button>
+      {/* A recording toWav can't read: jsdom has no Web Audio */}
+      <button type="button" className="fake-unreadable" onClick={() => onRecorded(new Blob(['noise']))}>Record unreadable</button>
+    </>
+  ),
 }))
 
 const { default: App } = await import('./App.jsx')
@@ -115,6 +121,38 @@ describe('App, the request', () => {
     await type(container, 'Soup')
     await press(container, 'Plan a meal')
     expect(posted[0].get('request')).toBe('Soup')
+  })
+
+  it('doesn\'t start a run when a recording couldn\'t be read and nothing is typed', async () => {
+    const posted = api()
+    const { container } = render(<App />)
+    await photograph(container)
+    await act(async () => fireEvent.click(container.querySelector('.fake-unreadable')))
+    expect(container.querySelector('[role=alert]').textContent).toMatch(/^That recording couldn't be read/)
+
+    await press(container, 'Plan a meal')
+
+    expect(posted).toEqual([])
+    expect(container.querySelector('[role=alert]').textContent).toBe("Didn't catch that, try again")
+  })
+
+  it('stops following a run whose start was still on its way when a new photo came', async () => {
+    let answer
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
+    const followed = vi.fn()
+    vi.stubGlobal('EventSource', class {
+      constructor(url) { followed(url) }
+      addEventListener() {}
+      close() {}
+    })
+    const { container } = render(<App />)
+    await photograph(container)
+    await press(container, 'Plan a meal')
+
+    await photograph(container)
+    await act(async () => answer(new Response(JSON.stringify({ id: 'run-1' }), { status: 202 })))
+
+    expect(followed).not.toHaveBeenCalled()
   })
 
   it('logs what a run is started with, when debugging is on', async () => {

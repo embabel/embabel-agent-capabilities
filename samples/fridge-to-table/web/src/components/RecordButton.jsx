@@ -27,9 +27,10 @@ export const recordingType = () => TYPES.find((type) => globalThis.MediaRecorder
 
 /**
  * Records a spoken request. A tap starts it; it stops on a second tap, after SILENCE_MS of quiet once speech has started,
- * or at MAX_MS. Calls onRecorded with the recording, as the browser made it; when the microphone can't be used or nothing
- * was recorded, it says so and calls onFailed. The microphone is released on every stop,
- * and when the page goes away mid-recording (then nothing is handed over).
+ * or at MAX_MS. Calls onRecorded with the recording, as the browser made it. When it recorded nothing it says it didn't
+ * catch that and calls onFailed, so that the run waits for another try; a refused or missing microphone is said plainly,
+ * and another try won't help, so it doesn't. The microphone is released on every stop, and when the page goes away
+ * mid-recording (then nothing is handed over).
  */
 export default function RecordButton({ onRecorded, onFailed, disabled }) {
   // The current recording's stop(keep): set from the tap until it stops
@@ -66,7 +67,6 @@ export default function RecordButton({ onRecorded, onFailed, disabled }) {
       closeAudio()
       current.current = null
       setProblem(window.isSecureContext ? `The microphone isn't available: ${e.message}` : 'The microphone needs the page on HTTPS.')
-      failed.current?.()
       return
     }
     const release = () => stream.getTracks().forEach((track) => track.stop())
@@ -87,7 +87,6 @@ export default function RecordButton({ onRecorded, onFailed, disabled }) {
       closeAudio()
       current.current = null
       setProblem(`The microphone can't be recorded here: ${e.message}`)
-      failed.current?.()
       return
     }
     const level = listen(audio, stream)
