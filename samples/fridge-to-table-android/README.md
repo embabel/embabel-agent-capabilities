@@ -1,3 +1,5 @@
+<img src="../fridge-to-table/logo.png" alt="" width="96" height="96">
+
 # Fridge to Table on Android
 
 [Fridge to Table](../fridge-to-table)'s page in an Android app, made with [Capacitor](https://capacitorjs.com). The app
@@ -117,6 +119,11 @@ The sample has no login. Expose it only to your own devices.
   - takes the phone's back button back a page in the WebView, from the results to the start, as the toolbar's back
     button does, and leaves the app from the start. Ionic follows the back button only through Capacitor's App plugin,
     which the app doesn't otherwise need; without either, Android would leave the app from the results too.
+- The launcher icon is the sample's own: an adaptive icon, its fork and leaf (`ic_launcher_foreground`, inside the
+  66 dp safe zone) on terracotta (`ic_launcher_background`), with the whole icon at each density for launchers that
+  take a plain one. The splash shows it on cream: from Android 12 the system's splash, with the launcher icon
+  (`windowSplashScreenAnimatedIcon` in `styles.xml`); before, `drawable/splash.xml`, in place of Capacitor's own
+  pictures.
 - The Google services plugin and Capacitor's example tests are left out.
 
 The page's tests (`npm test` in `samples/fridge-to-table/web`) cover the app's paths, with Capacitor stood in for,

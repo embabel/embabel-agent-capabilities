@@ -87,6 +87,17 @@ describe('App', () => {
     expect(serverButton(container)).toBeNull()
   })
 
+  it('shows a kitchen picture at the top of the start, above the photos, as decoration only', async () => {
+    const { container } = await renderApp(<App />)
+
+    const header = shown(container).querySelector('ion-content img.start-header')
+    expect(header.getAttribute('src')).toMatch(/start-header.*\.webp$/)
+    expect(header.getAttribute('alt')).toBe('')
+    // Before the list with the photo picker: the first thing in the content after the iOS large title
+    expect(header.nextElementSibling.matches('ion-list')).toBe(true)
+    expect(header.nextElementSibling.querySelector('ion-item.photo-picker')).not.toBeNull()
+  })
+
   it('asks for the server at first launch in the Android app, tests it, then plans', async () => {
     native.is = true
     vi.stubGlobal('fetch', serverThat({ hello: helloResponse() }))
@@ -150,6 +161,44 @@ describe('App', () => {
     expect(shown(container).textContent).not.toContain('You asked')
     expect(shown(container).querySelector('audio')).toBeNull()
     expect(shown(container).querySelector('.narration-card').textContent).toContain('Not read')
+  })
+
+  describe('an empty fridge', () => {
+    const photo = (found) => ({ photoId: 'photo-1', found, markedPhotoId: null })
+    const egg = { label: 'egg', box: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.4 } }
+
+    /** The results page once a meal with these ingredients has come. */
+    async function withIngredients(ingredients) {
+      const runs = api()
+      const { container } = await renderApp(<App />)
+      await planned(container)
+      await runs[0].send('meal', { ...meal, ingredients })
+      return shown(container)
+    }
+
+    it('shows an empty fridge above the photos when no food was found in any of them', async () => {
+      const page = await withIngredients({ photos: [photo([]), { ...photo([]), photoId: 'photo-2' }], note: 'No ingredients found', ran: true })
+
+      const empty = page.querySelector('ion-card img.fridge-empty')
+      expect(empty.getAttribute('src')).toMatch(/fridge-empty.*\.webp$/)
+      expect(empty.getAttribute('alt')).toBe('')
+      // In the first card, before the photos, which still show
+      expect(empty.closest('ion-card').querySelector('ion-card-title').textContent).toBe('In your fridge')
+      expect(empty.nextElementSibling.matches('.marked-row')).toBe(true)
+      expect(page.querySelectorAll('.marked img')).toHaveLength(1)
+    })
+
+    it('shows no empty fridge when food was found in any photo', async () => {
+      const page = await withIngredients({ photos: [photo([]), { ...photo([egg]), photoId: 'photo-2' }], note: '1 ingredient found', ran: true })
+
+      expect(page.querySelector('.fridge-empty')).toBeNull()
+    })
+
+    it("shows no empty fridge when the photos couldn't be looked at, as nothing is known", async () => {
+      const page = await withIngredients({ photos: [], note: 'No ingredients found: no model', ran: false })
+
+      expect(page.querySelector('.fridge-empty')).toBeNull()
+    })
   })
 
   describe('the results page', () => {
@@ -276,7 +325,7 @@ describe('App', () => {
       expect(page.textContent).toContain('Boil')
       expect(page.querySelector('audio').getAttribute('src')).toBe('api/media/voice-1')
       expect(page.querySelector('.dish-card .dish-drawing ion-spinner')).not.toBeNull()
-      expect(page.querySelector('.dish-card img')).toBeNull()
+      expect(page.querySelector('.dish-card img.dish')).toBeNull()
 
       await runs[0].send('picture', { id: 'dish-1', note: 'Drawn by the image model' })
 
@@ -313,7 +362,7 @@ describe('App', () => {
 
       const page = shown(container)
       expect(page.querySelector('.dish-card ion-spinner')).toBeNull()
-      expect(page.querySelector('.dish-card img')).toBeNull()
+      expect(page.querySelector('.dish-card img.dish')).toBeNull()
       expect(page.querySelector('.dish-card').textContent).toBe('No picture: The model failed')
       expect(page.querySelector('[role=alert]')).toBeNull()
       expect(page.textContent).toContain('Boil')

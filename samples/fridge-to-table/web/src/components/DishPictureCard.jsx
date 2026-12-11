@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { IonCard, IonCardContent, IonNote, IonSpinner } from '@ionic/react'
 import { mediaUrl } from '../lib/api.js'
+import cookDrawing from '../drawing-dish.webp'
 
 /**
- * The picture of the dish, which comes after the rest of the meal: a spinner while it is drawn, then the picture and
- * who drew it, or why there is none. With reduced motion the spinner holds still.
+ * The picture of the dish, which comes after the rest of the meal: a spinner over a picture of a cook drawing while it
+ * is drawn, then the picture and who drew it, or why there is none. With reduced motion the spinner holds still.
  *
  * @param title the dish's name, for the picture's alternative text
  * @param picture the picture event once it has come ({ id, note }), else null
@@ -19,8 +20,12 @@ export default function DishPictureCard({ title, picture, failure }) {
       <IonCardContent aria-live="polite">
         {drawing && (
           <div className="dish-drawing" role="status">
-            <IonSpinner name="crescent" paused={still} />
-            <p>Drawing the dish…</p>
+            {/* Decorative: the status says what is happening */}
+            <img className="dish-placeholder" src={cookDrawing} alt="" />
+            <div className="dish-drawing-status">
+              <IonSpinner name="crescent" paused={still} />
+              <p>Drawing the dish…</p>
+            </div>
           </div>
         )}
         {failure != null && <p className="dish-failed"><IonNote>{failure}</IonNote></p>}

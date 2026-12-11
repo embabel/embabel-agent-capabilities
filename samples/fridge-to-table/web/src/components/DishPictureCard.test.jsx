@@ -31,6 +31,20 @@ describe('DishPictureCard', () => {
     expect(container.querySelector('.spinner').dataset.paused).toBe('false')
   })
 
+  it('puts the spinner and its words over a picture of a cook drawing, as decoration only', () => {
+    motion(false)
+    const { container } = render(<DishPictureCard title="Soup" picture={null} failure={null} />)
+
+    const placeholder = container.querySelector('[role=status] img.dish-placeholder')
+    expect(placeholder.getAttribute('src')).toMatch(/drawing-dish.*\.webp$/)
+    expect(placeholder.getAttribute('alt')).toBe('')
+    // The spinner and its words come after the picture, so they are drawn over it
+    const status = placeholder.nextElementSibling
+    expect(status.classList.contains('dish-drawing-status')).toBe(true)
+    expect(status.querySelector('.spinner')).not.toBeNull()
+    expect(status.textContent).toBe('Drawing the dish…')
+  })
+
   it('holds the spinner still with reduced motion', () => {
     motion(true)
     const { container } = render(<DishPictureCard title="Soup" picture={null} failure={null} />)
@@ -54,6 +68,7 @@ describe('DishPictureCard', () => {
     const { container } = render(<DishPictureCard title="Soup" picture={{ id: 'dish.png', note: 'Dish drawn' }} failure={null} />)
 
     expect(container.querySelector('.spinner')).toBeNull()
+    expect(container.querySelector('.dish-placeholder')).toBeNull()
     expect(container.querySelector('img.dish').getAttribute('alt')).toBe('Soup')
     expect(container.textContent).toBe('Dish drawn')
     expect(container.querySelector('ion-card').getAttribute('aria-busy')).toBe('false')
