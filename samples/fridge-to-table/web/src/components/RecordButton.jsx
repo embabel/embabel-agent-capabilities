@@ -16,19 +16,30 @@ export const MAX_MS = 30_000
 export const CHECK_MS = 100
 
 export const LISTENING = 'Listening… tap to stop'
+export const NOT_CAUGHT = "Didn't catch that, try again"
+
+/**
+ * The containers to record in, best first: Android's WebView and Chrome record WebM with Opus, Safari MP4. The WAV
+ * encoder's decodeAudioData reads each of them. Null leaves the choice to the browser.
+ */
+const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+export const recordingType = () => TYPES.find((type) => globalThis.MediaRecorder?.isTypeSupported?.(type)) ?? null
 
 /**
  * Records a spoken request. A tap starts it; it stops on a second tap, after SILENCE_MS of quiet once speech has started,
- * or at MAX_MS. Calls onRecorded with the recording, as the browser made it. The microphone is released on every stop,
+ * or at MAX_MS. Calls onRecorded with the recording, as the browser made it; when the microphone can't be used or nothing
+ * was recorded, it says so and calls onFailed. The microphone is released on every stop,
  * and when the page goes away mid-recording (then nothing is handed over).
  */
-export default function RecordButton({ onRecorded, disabled }) {
+export default function RecordButton({ onRecorded, onFailed, disabled }) {
   // The current recording's stop(keep): set from the tap until it stops
   const current = useRef(null)
   const [listening, setListening] = useState(false)
   const [problem, setProblem] = useState(null)
   const handOver = useRef(onRecorded)
   handOver.current = onRecorded
+  const failed = useRef(onFailed)
+  failed.current = onFailed
 
   useEffect(() => {
     const discard = () => current.current?.(false)
@@ -41,6 +52,9 @@ export default function RecordButton({ onRecorded, disabled }) {
 
   async function start() {
     setProblem(null)
+    // Made and resumed in the tap itself: a WebView keeps an audio context made later suspended, and its levels read 0
+    const audio = audioContext()
+    const closeAudio = () => audio?.close?.()?.catch?.(() => {})
     let stopped = false
     let keep = true
     // Until the microphone opens, a stop only marks the recording as stopped
@@ -49,33 +63,46 @@ export default function RecordButton({ onRecorded, disabled }) {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (e) {
+      closeAudio()
       current.current = null
       setProblem(window.isSecureContext ? `The microphone isn't available: ${e.message}` : 'The microphone needs the page on HTTPS.')
+      failed.current?.()
       return
     }
     const release = () => stream.getTracks().forEach((track) => track.stop())
     if (stopped) {
       // Tapped again, or the page went, while the microphone was opening (or its permission asked)
       release()
+      closeAudio()
       current.current = null
       return
     }
 
     let media
     try {
-      media = new MediaRecorder(stream)
+      const type = recordingType()
+      media = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream)
     } catch (e) {
       release()
+      closeAudio()
       current.current = null
       setProblem(`The microphone can't be recorded here: ${e.message}`)
+      failed.current?.()
       return
     }
-    const level = listen(stream)
+    const level = listen(audio, stream)
     const chunks = []
     media.ondataavailable = (event) => event.data.size && chunks.push(event.data)
     media.onstop = () => {
       release()
-      if (keep && chunks.length) handOver.current(new Blob(chunks, { type: media.mimeType }))
+      if (!keep) return
+      const recording = new Blob(chunks, { type: media.mimeType })
+      // Nothing recorded: say so, rather than plan as if nothing was asked
+      if (recording.size) handOver.current(recording)
+      else {
+        setProblem(NOT_CAUGHT)
+        failed.current?.()
+      }
     }
 
     let spoke = false
@@ -94,7 +121,7 @@ export default function RecordButton({ onRecorded, disabled }) {
       keep = keepIt
       clearInterval(checks)
       clearTimeout(longest)
-      level?.close()
+      closeAudio()
       setListening(false)
       if (media.state === 'inactive') release()
       else media.stop()
@@ -124,27 +151,34 @@ export default function RecordButton({ onRecorded, disabled }) {
   )
 }
 
-/**
- * The microphone's level, through Web Audio's AnalyserNode: read() is the RMS of its latest samples. Null where the
- * browser has no Web Audio, or it fails to start (as with too many audio contexts open); the recording then stops only
- * on a tap or at its longest, rather than failing with the microphone left open.
- */
-function listen(stream) {
+/** A Web Audio context, made and resumed now, in the tap; null where the browser has none or can't make one. */
+function audioContext() {
   const Context = window.AudioContext ?? window.webkitAudioContext
   if (!Context) return null
-  let context
+  try {
+    const context = new Context()
+    context.resume?.()
+    return context
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The microphone's level, through Web Audio's AnalyserNode: read() is the RMS of its latest samples. Null without an
+ * audio context, or when the analyser fails to start; the recording then stops only on a tap or at its longest, rather
+ * than failing with the microphone left open.
+ */
+function listen(context, stream) {
+  if (!context) return null
   let analyser
   try {
-    context = new Context()
     analyser = context.createAnalyser()
     analyser.fftSize = 2048
     context.createMediaStreamSource(stream).connect(analyser)
   } catch {
-    context?.close?.()
     return null
   }
-  // Started from a tap, so the browser lets it run; resume() in case it began suspended
-  context.resume?.()
   const samples = new Float32Array(analyser.fftSize)
   return {
     read() {
@@ -153,6 +187,5 @@ function listen(stream) {
       for (const sample of samples) sum += sample * sample
       return Math.sqrt(sum / samples.length)
     },
-    close: () => context.close?.(),
   }
 }

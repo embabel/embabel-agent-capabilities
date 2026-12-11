@@ -7,16 +7,19 @@ import { closeCircle, server as serverIcon } from 'ionicons/icons'
 import { followRun, mediaUrl, startRun } from './lib/api.js'
 import { isNative, savedServer } from './lib/server.js'
 import { toWav } from './lib/wav.js'
+import { debug } from './lib/debug.js'
 import StepList from './components/StepList.jsx'
 import BoxOverlay from './components/BoxOverlay.jsx'
 import RecipeCard from './components/RecipeCard.jsx'
-import RecordButton from './components/RecordButton.jsx'
+import RecordButton, { NOT_CAUGHT } from './components/RecordButton.jsx'
 import PhotoPicker from './components/PhotoPicker.jsx'
 import ServerScreen from './components/ServerScreen.jsx'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
   const [voice, setVoice] = useState(null)
+  // A recording was tried and gave nothing: the run waits for another try, or for something typed
+  const [voiceFailed, setVoiceFailed] = useState(false)
   const [request, setRequest] = useState('')
   const [steps, setSteps] = useState(null)
   const [meal, setMeal] = useState(null)
@@ -27,25 +30,47 @@ export default function App() {
   const stopFollowing = useRef(() => {})
   const running = steps !== null && meal === null && problem === null
   const askServer = isNative() && (server === null || changingServer)
-  const nothingAsked = voice === null && request.trim() === ''
+  const nothingAsked = voice === null && !voiceFailed && request.trim() === ''
 
   useEffect(() => () => stopFollowing.current(), [])
   const preview = usePreview(photo)
 
   async function recorded(recording) {
+    setVoiceFailed(false)
     try {
       setVoice(await toWav(recording))
     } catch (e) {
+      setVoiceFailed(true)
       setProblem(`That recording couldn't be read: ${e.message}`)
     }
   }
 
+  /** A new photo after a meal starts a new one: what was asked for the last meal goes with it. */
+  function photographed(file) {
+    if (steps !== null) {
+      stopFollowing.current()
+      setRequest('')
+      setVoice(null)
+      setVoiceFailed(false)
+      setSteps(null)
+      setMeal(null)
+      setProblem(null)
+    }
+    setPhoto(file)
+  }
+
   async function plan() {
+    // Whether the field holds text nobody typed (a keyboard's prediction, say) is what this line is for
+    debug(`plan: request field ${request.length} chars${request && !request.trim() ? ', whitespace only' : ''}, voice note ${voice ? 'attached' : 'none'}`)
+    if (voice === null && voiceFailed && !request.trim()) {
+      setProblem(NOT_CAUGHT)
+      return
+    }
     setMeal(null)
     setProblem(null)
     setSteps({})
     try {
-      const id = await startRun({ photo, voice, request })
+      const id = await startRun({ photo, voice, request: request.trim() })
       stopFollowing.current = followRun(id, {
         onStep: (event) => setSteps((all) => ({ ...all, [event.step]: event })),
         onMeal: setMeal,
@@ -97,7 +122,7 @@ export default function App() {
           : (
             <>
               <IonList inset>
-                <PhotoPicker hasPhoto={photo !== null} onPhoto={setPhoto} />
+                <PhotoPicker hasPhoto={photo !== null} onPhoto={photographed} />
                 {preview && !meal && <img className="preview" src={preview} alt="The photo to plan from" />}
                 <IonItem>
                   <IonTextarea
@@ -108,7 +133,10 @@ export default function App() {
                     autoGrow
                     value={request}
                     disabled={voice !== null}
-                    onIonInput={(event) => setRequest(event.detail.value ?? '')}
+                    onIonInput={(event) => {
+                      setRequest(event.detail.value ?? '')
+                      setVoiceFailed(false)
+                    }}
                   />
                 </IonItem>
                 {nothingAsked && <p className="nothing-asked">Nothing asked: we'll plan from what's in your fridge</p>}
@@ -116,7 +144,7 @@ export default function App() {
               <div className="actions ion-padding-horizontal">
                 {voice
                   ? <IonButton shape="round" fill="clear" color="medium" onClick={() => setVoice(null)}><IonIcon slot="start" icon={closeCircle} />Voice note recorded: remove it</IonButton>
-                  : <RecordButton onRecorded={recorded} disabled={running} />}
+                  : <RecordButton onRecorded={recorded} onFailed={() => setVoiceFailed(true)} disabled={running} />}
                 <IonButton shape="round" expand="block" disabled={!photo || running} onClick={plan}>Plan a meal</IonButton>
               </div>
 

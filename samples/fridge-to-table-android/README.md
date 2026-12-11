@@ -36,6 +36,10 @@ To install it on a phone with USB debugging on:
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+In a debug build the page logs one line as it starts each run: how long the request field is, whether it holds only
+spaces, and whether a voice note is attached. Capacitor passes it to logcat (`adb logcat | grep fridge-to-table`); a
+release build logs nothing. In a browser, set `localStorage['fridge-to-table.debug'] = '1'` to see it in the console.
+
 ## The server address
 
 The app asks at first launch where Fridge to Table runs. The field starts with `https://<machine>.<tailnet>.ts.net`:
