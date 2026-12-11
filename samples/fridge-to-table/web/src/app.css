@@ -132,7 +132,8 @@ ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
   .dish-drawing-status { background: rgba(30, 30, 30, 0.92); }
 }
 
-.intro { font-style: italic; color: var(--ion-color-primary); }
+/* Walter's first line: a quote under the "In your fridge" title, kept in by the card header's own padding */
+.intro { margin: 12px 0 4px; font-style: italic; font-size: 1.05em; line-height: 1.4; color: var(--ion-color-primary); }
 
 /* Above the start's photo list: as wide as it, and rounded and shadowed as the cards are */
 .start-header {

@@ -144,8 +144,10 @@ describe('App', () => {
     expect(page.querySelectorAll('.marked .box')).toHaveLength(1)
     expect([...page.querySelectorAll('ion-note')].map((each) => each.textContent))
       .toEqual(['Found by the detector', 'Written by the chat model', 'Drawn by the image model', 'Read by the voice model'])
-    // Walter's first line opens the meal, before the cards
-    expect(page.querySelector('ion-content').querySelector('.intro, ion-card').className).toBe('intro')
+    // Walter's first line sits right under the "In your fridge" title, inside the first card's header
+    const title = page.querySelector('ion-card-title')
+    expect(title.nextElementSibling.className).toBe('intro')
+    expect(page.querySelector('.intro').closest('ion-card-header')).toBe(title.closest('ion-card-header'))
     expect(page.querySelector('.intro').textContent).toBe('“Hey, soup, man.”')
   })
 

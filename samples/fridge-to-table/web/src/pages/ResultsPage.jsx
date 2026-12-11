@@ -47,11 +47,12 @@ function MealView({ meal, picture, pictureFailure, narrator }) {
   const { ingredients, recipe, tips, audio, request } = meal
   return (
     <>
-      {audio.intro && <p className="intro">{'“'}{audio.intro}{'”'}</p>}
       <IonCard>
         <IonCardHeader>
           {request.text && <IonCardSubtitle>You asked: “{request.text}”</IonCardSubtitle>}
           <IonCardTitle>In your fridge</IonCardTitle>
+          {/* Walter's first line, under the title and inside the card's margins */}
+          {audio.intro && <p className="intro">{'“'}{audio.intro}{'”'}</p>}
         </IonCardHeader>
         <IonCardContent>
           {/* Decorative: the note under the photos says no ingredients were found */}
