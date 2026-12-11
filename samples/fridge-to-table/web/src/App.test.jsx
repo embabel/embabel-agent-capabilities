@@ -115,7 +115,7 @@ describe('App', () => {
       recipe: { recipe: { title: 'Omelette', minutes: 10, ingredients: ['2 eggs'], steps: ['Whisk'] }, note: 'Written by the chat model' },
       tips: { chosen: ['Use a hot pan'] },
       picture: { id: 'dish-1', note: 'Drawn by the image model' },
-      audio: { id: 'voice-1', note: 'Read by the voice model' },
+      audio: { id: 'voice-1', note: 'Read by the voice model', intro: 'Hey, an omelette, man.' },
     }
     vi.stubGlobal('EventSource', class {
       addEventListener(name, handler) { if (name === 'meal') setTimeout(() => handler({ data: JSON.stringify(meal) })) }
@@ -129,6 +129,7 @@ describe('App', () => {
     expect(container.querySelector('ion-card-subtitle').closest('ion-card-header').querySelector('ion-card-title').textContent).toBe('In your fridge')
     expect([...container.querySelectorAll('ion-note')].map((each) => each.textContent))
       .toEqual(['Found by the detector', 'Written by the chat model', 'Drawn by the image model', 'Read by the voice model'])
+    expect(container.querySelector('.intro').textContent).toBe('\u201cHey, an omelette, man.\u201d')
   })
 
   it('says nothing of what was asked in the result when nothing was', async () => {

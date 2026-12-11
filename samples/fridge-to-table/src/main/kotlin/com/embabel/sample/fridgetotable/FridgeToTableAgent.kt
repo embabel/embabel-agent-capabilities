@@ -49,6 +49,7 @@ class FridgeToTableAgent(
     private val models: Models,
     private val notes: CookingNotes,
     private val dish: DishSettings,
+    private val speaking: SpeechChoices,
 ) {
 
     /** A spoken request becomes text. A typed one is already a [Request], so this doesn't run. */
@@ -118,14 +119,40 @@ class FridgeToTableAgent(
         DishPicture(store.save(picture).id, "Dish drawn by $named")
     }
 
-    /** The recipe, read aloud. */
+    /**
+     * The recipe, read aloud: as written, or, as Walter, in words the chat model writes for him, told whether the
+     * fridge was [sparse].
+     */
     @Action
-    fun readAloud(planned: PlannedRecipe): RecipeAudio = using(
+    fun readAloud(planned: PlannedRecipe, ingredients: Ingredients, context: OperationContext): RecipeAudio = using(
         Step.READ,
         unavailable = { RecipeAudio(null, "Not read aloud: $it", ran = false) },
     ) { model, named ->
-        val audio = speech.speak(SpeechRequest(planned.recipe.spoken(), model))
-        RecipeAudio(store.save(audio).id, "Read aloud by $named")
+        when (speaking.persona) {
+            Persona.PLAIN -> {
+                val audio = speech.speak(SpeechRequest(planned.recipe.spoken(), model))
+                RecipeAudio(store.save(audio).id, "Read aloud by $named")
+            }
+            Persona.WALTER -> {
+                val chat = models.forStep(Step.PLAN)
+                val words = context.ai().withLlm(chat.model!!).createObject(
+                    prompt(WALTER_PROMPT, mapOf("fridge" to fridge(ingredients), "recipe" to planned.recipe.spoken())),
+                    SpokenScript::class.java,
+                )
+                val audio = speech.speak(SpeechRequest(words.script, model, voice = speaking.walterSpeaksIn))
+                RecipeAudio(store.save(audio).id, "Read aloud as Walter by $named, in words by ${chat.named}", intro = words.intro)
+            }
+        }
+    }
+
+    /** What Walter is told about the fridge: when it's [sparse], to say so first. */
+    private fun fridge(ingredients: Ingredients): String = when {
+        !ingredients.ran -> "The photo of their fridge couldn't be read."
+        sparse(ingredients) -> "There was hardly anything in their fridge (" +
+            (ingredients.names.joinToString(", ").ifEmpty { "nothing recognisable" }) +
+            "). Say so first, kindly and in his own words, in the spirit of: " +
+            "\"OK, not much there, but here's what you need to do, man, OK?\""
+        else -> "In their fridge: ${ingredients.names.joinToString(", ")}."
     }
 
     @AchievesGoal(description = "A meal is planned, drawn and read aloud")
@@ -163,5 +190,11 @@ class FridgeToTableAgent(
 
         /** How many cooking notes to keep. */
         const val TIPS = 3
+
+        /** Fewer kinds of ingredient than this, found in a photo that could be read, is a sparse fridge. */
+        const val SPARSE = 3
+
+        /** Whether the photo could be read and showed fewer than [SPARSE] kinds of ingredient. */
+        fun sparse(ingredients: Ingredients) = ingredients.ran && ingredients.names.size < SPARSE
     }
 }

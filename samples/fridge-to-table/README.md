@@ -18,12 +18,13 @@ action per step. Embabel plans their order from what each one takes and makes.
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `drawDish`: draw the finished dish | `ImageGeneration` | `flux2-klein` |
-| `readAloud`: read the recipe aloud | `SpeechSynthesis` | `kokoro` |
+| `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
 
 A frontier model does the thinking, and small local models do the seeing, hearing, drawing and speaking. Each step
-names the model that did it, as in "Ingredients found by qwen3-vl-4b, on this computer". If a model is missing or can't
-run, only its own step says so and the rest carry on. Without an image model, for example, the recipe still comes, just
-with no picture.
+names the model that did it, and where it ran: "Ingredients found by qwen3-vl-4b, on the agent's own GPU" (the machine
+the agent runs on, not the phone; a Fornax4j server at any other address reads "on" that host's name), or for a hosted
+chat model, "hosted by" the provider Embabel is configured with. If a model is missing or can't run, only its own
+step says so and the rest carry on. Without an image model, for example, the recipe still comes, just with no picture.
 
 To speak the request, tap **Tap to speak your request**. It listens until a second tap, about 1.5 s of quiet after you
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
@@ -84,6 +85,15 @@ The dish's picture is drawn at `fridge-to-table.dish.size` (768, for 768×768) w
 sampling steps (12, as Fornax4j Studio uses for `flux2-klein`). The steps are most of what the picture costs: fewer
 are faster and rougher. Leave `steps` empty for the model's own default, which is slower.
 
+### Who reads it aloud
+
+`fridge-to-table.speech.persona` in [`application.yml`](src/main/resources/application.yml) (or `PERSONA`) picks who
+reads the recipe aloud. The default, `walter`, is a laid-back, warm cook. The chat model rewrites the recipe in his
+words, from [`prompts/walter.txt`](src/main/resources/prompts/walter.txt), and the page shows his first line. When
+the photo shows fewer than three kinds of ingredient, he says the fridge is a bit bare before he starts. He speaks in
+`kokoro`'s `am_michael` voice (`fridge-to-table.speech.walter-voice`). With `plain`, the recipe is read as written, in
+the speech model's default voice. Either way, the recipe on the page is the same.
+
 ## The API
 
 The page uses an HTTP API, which any other client can use too:
@@ -113,7 +123,7 @@ Without Tailscale, put an HTTPS proxy in front of the sample, such as [Caddy](ht
 `caddy reverse-proxy --from <computer's name or address> --to localhost:8080`. Then install Caddy's local certificate
 authority on the phone so that it trusts the page.
 
-The sample listens only on this computer (`127.0.0.1`) and has no login. Expose it only to your own devices.
+The sample listens only on the computer it runs on (`127.0.0.1`) and has no login. Expose it only to your own devices.
 
 ## On a phone: the Android app
 

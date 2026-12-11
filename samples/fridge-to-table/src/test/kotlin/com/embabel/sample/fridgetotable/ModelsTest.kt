@@ -17,6 +17,9 @@ package com.embabel.sample.fridgetotable
 
 import com.embabel.agent.capabilities.CapabilityRegistry
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import com.embabel.common.ai.model.LlmMetadata
+import com.embabel.common.ai.model.ModelProvider
+import org.mockito.Mockito
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -39,12 +42,12 @@ class ModelsTest {
 
     @Test
     fun `a chosen model on the server is named with where it runs`() {
-        assertEquals(Models.Choice("qwen3-vl-4b", "qwen3-vl-4b, on this computer", null), models().forStep(Step.FIND))
+        assertEquals(Models.Choice("qwen3-vl-4b", "qwen3-vl-4b, on the agent's own GPU", null), models().forStep(Step.FIND))
     }
 
     @Test
     fun `a step with no model chosen uses the server's readiest one`() {
-        assertEquals(Models.Choice("kokoro", "kokoro, on this computer", null), models().forStep(Step.READ))
+        assertEquals(Models.Choice("kokoro", "kokoro, on the agent's own GPU", null), models().forStep(Step.READ))
     }
 
     @Test
@@ -67,7 +70,28 @@ class ModelsTest {
     @Test
     fun `the chat model is the one chosen, named by where it runs only if the server serves it`() {
         assertEquals(Models.Choice("a-hosted-model", "a-hosted-model", null), models().forStep(Step.PLAN))
-        assertEquals("kokoro, on this computer", models().named("kokoro"))
+        assertEquals("kokoro, on the agent's own GPU", models().named("kokoro"))
+    }
+
+    @Test
+    fun `a hosted chat model is named with the provider Embabel's configuration gives it, and never as on the agent's GPU`() {
+        val hosted = Models(choices, CapabilityRegistry(listOf(FornaxCapabilities(fornax.url))), fornax.url) { if (it == "a-hosted-model") "a-provider" else null }
+
+        assertEquals("a-hosted-model, hosted by a-provider", hosted.forStep(Step.PLAN).named)
+        assertEquals("another-model", hosted.named("another-model"))
+        assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", hosted.named("kokoro"))
+    }
+
+    @Test
+    fun `the application's own wiring finds a configured model's provider by the id it is chosen by`() {
+        val llms = Mockito.mock(ModelProvider::class.java)
+        Mockito.`when`(llms.listModels()).thenReturn(listOf(LlmMetadata.create("another-model", "other-provider"), LlmMetadata.create("a-hosted-model", "a-provider")))
+        val registry = CapabilityRegistry(listOf(FornaxCapabilities(fornax.url)))
+
+        val wired = FridgeToTableApplication().models(choices, registry, fornax.url.toString(), llms)
+
+        assertEquals("a-hosted-model, hosted by a-provider", wired.forStep(Step.PLAN).named)
+        assertEquals("kokoro, ${Models.ON_THE_AGENTS_GPU}", wired.named("kokoro"))
     }
 
     @Test

@@ -2,7 +2,7 @@
 # unless the "local" profile is on (application-local.yml).
 
 server:
-  address: 127.0.0.1   # this computer only: the sample has no login
+  address: 127.0.0.1   # the agent's own machine only: the sample has no login
   port: 8080
 
 spring:
@@ -37,3 +37,9 @@ fridge-to-table:
   dish:
     size: 768
     steps: 12
+
+  # Who reads the recipe aloud: walter, a laid-back cook who says it his own way (the chat model writes his words,
+  # and the page shows his first line), or plain, the recipe as written, in the speech model's default voice.
+  speech:
+    persona: ${PERSONA:walter}
+    walter-voice: am_michael   # one of kokoro's voices

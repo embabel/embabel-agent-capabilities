@@ -51,14 +51,14 @@ class FridgeToTableAgentTest {
 
     private val store by lazy { DirectoryMediaStore(media) }
 
-    private fun agent(server: StubFornax = fornax, dish: DishSettings = DishSettings()): FridgeToTableAgent {
+    private fun agent(server: StubFornax = fornax, dish: DishSettings = DishSettings(), speaking: SpeechChoices = SpeechChoices(), hostOf: (String) -> String? = { null }): FridgeToTableAgent {
         if (server !== fornax) {
             fornax.close()
             fornax = server
         }
         val provider = FornaxCapabilities(server.url)
-        val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url)
-        return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled(), dish)
+        val models = Models(choices, CapabilityRegistry(listOf(provider)), server.url, hostOf)
+        return FridgeToTableAgent(provider, provider, provider, provider, provider, store, models, CookingNotes.bundled(), dish, speaking)
     }
 
     private val photo by lazy { FridgePhoto(Media.png(StubFornax.PICTURE), "photo.png") }
@@ -66,7 +66,7 @@ class FridgeToTableAgentTest {
     private val eggsAndSpinach = Ingredients(
         listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4)), DetectedObject("spinach", Box(0.5, 0.2, 0.7, 0.6)), DetectedObject("eggs", Box(0.3, 0.2, 0.4, 0.4))),
         null,
-        "Ingredients found by qwen3-vl-4b, on this computer",
+        "Ingredients found by qwen3-vl-4b, on the agent's own GPU",
     )
 
     private val omelette = PlannedRecipe(
@@ -79,7 +79,7 @@ class FridgeToTableAgentTest {
         val request = agent().transcribeRequest(VoiceNote(Media.wav(StubFornax.WAV)))
 
         assertEquals(StubFornax.HEARD, request.text)
-        assertEquals("Written down by whisper-base.en, on this computer", request.note)
+        assertEquals("Written down by whisper-base.en, on the agent's own GPU", request.note)
         assertTrue(request.ran)
         assertTrue("name=\"model\"\r\n\r\nwhisper-base.en" in fornax.bodies.getValue("/v1/audio/transcriptions"))
     }
@@ -90,7 +90,7 @@ class FridgeToTableAgentTest {
 
         assertEquals(listOf("eggs", "spinach"), ingredients.names)
         assertEquals(Box(0.1, 0.2, 0.3, 0.4), ingredients.found.first().box)
-        assertEquals("Ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        assertEquals("Ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val marked = assertNotNull(store.load(assertNotNull(ingredients.markedPhotoId)))
         assertEquals(Media.PNG, marked.mimeType)
     }
@@ -102,7 +102,7 @@ class FridgeToTableAgentTest {
         val tips = agent().pickTips(Request("Something quick", "Typed"), eggsAndSpinach)
 
         assertEquals(listOf(notes[2], notes[0], notes[4]), tips.chosen)
-        assertEquals("Tips picked by qwen3-reranker-0.6b, on this computer", tips.note)
+        assertEquals("Tips picked by qwen3-reranker-0.6b, on the agent's own GPU", tips.note)
         val sent = fornax.bodies.getValue("/v1/rerank")
         assertTrue("\"query\":\"Something quick. eggs, spinach\"" in sent, sent)
         assertTrue("\"top_n\":3" in sent, sent)
@@ -146,18 +146,131 @@ class FridgeToTableAgentTest {
     fun `the dish is drawn and saved`() {
         val picture = agent().drawDish(omelette)
 
-        assertEquals("Dish drawn by flux2-klein, on this computer", picture.note)
+        assertEquals("Dish drawn by flux2-klein, on the agent's own GPU", picture.note)
         assertEquals(Media.png(StubFornax.PICTURE), store.load(assertNotNull(picture.id)))
         assertTrue("Spinach omelette, made with 3 eggs, spinach" in fornax.bodies.getValue("/v1/images/generations"))
     }
 
     @Test
-    fun `the recipe is read aloud and saved`() {
-        val audio = agent().readAloud(omelette)
+    fun `plain, the recipe is read aloud as written, in the default voice, and saved`() {
+        val context = FakeOperationContext()
 
-        assertEquals("Read aloud by kokoro, on this computer", audio.note)
+        val audio = agent().readAloud(omelette, eggsAndSpinach, context)
+
+        assertEquals("Read aloud by kokoro, on the agent's own GPU", audio.note)
+        assertNull(audio.intro)
         assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
-        assertTrue("Step 2. Cook them with the spinach." in fornax.bodies.getValue("/v1/audio/speech"))
+        val sent = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue("Step 2. Cook them with the spinach." in sent, sent)
+        assertFalse("\"voice\"" in sent, sent)
+        assertTrue(context.llmInvocations.isEmpty())
+    }
+
+    private val walter = SpeechChoices(Persona.WALTER, walterVoice = "am_test")
+
+    private val walterSays = SpokenScript("Hey, OK, eggs and greens, man.", "Hey, OK, eggs and greens, man. Beat three eggs, real easy.")
+
+    /** What Walter's prompt is, for these ingredients. */
+    private fun walterPrompt(ingredients: Ingredients): String = FakeOperationContext().run {
+        expectResponse(walterSays)
+        agent(speaking = walter).readAloud(omelette, ingredients, this)
+        llmInvocations.single().prompt
+    }
+
+    @Test
+    fun `plain ignores Walter's voice, and Walter with no voice set asks for the default`() {
+        agent(speaking = SpeechChoices(Persona.PLAIN, walterVoice = "am_test")).readAloud(omelette, eggsAndSpinach, FakeOperationContext())
+        val plain = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue("Step 2. Cook them with the spinach." in plain, plain)
+        assertFalse("\"voice\"" in plain)
+        fornax.bodies.remove("/v1/audio/speech")
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+        agent(speaking = SpeechChoices(Persona.WALTER)).readAloud(omelette, eggsAndSpinach, context)
+        val sent = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue(walterSays.script in sent, sent)
+        assertFalse("\"voice\"" in sent)
+    }
+
+    @Test
+    fun `as Walter, a hosted chat model is named by its provider, and kokoro stays on the agent's GPU`() {
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        val audio = agent(speaking = walter, hostOf = { "a-provider" }).readAloud(omelette, eggsAndSpinach, context)
+
+        assertEquals("Read aloud as Walter by kokoro, ${Models.ON_THE_AGENTS_GPU}, in words by a-hosted-model, hosted by a-provider", audio.note)
+    }
+
+    @Test
+    fun `an empty voice for Walter asks for the default, not a voice named ""`() {
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        agent(speaking = SpeechChoices(Persona.WALTER, walterVoice = " ")).readAloud(omelette, eggsAndSpinach, context)
+
+        val sent = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue(walterSays.script in sent, sent)
+        assertFalse("\"voice\"" in sent, sent)
+    }
+
+    @Test
+    fun `as Walter, the chat model writes his words from the recipe, and he says them in his voice`() {
+        val context = FakeOperationContext()
+        context.expectResponse(walterSays)
+
+        val audio = agent(speaking = walter).readAloud(omelette, eggsAndSpinach, context)
+
+        assertEquals(walterSays.intro, audio.intro)
+        assertEquals("Read aloud as Walter by kokoro, on the agent's own GPU, in words by a-hosted-model", audio.note)
+        assertEquals(Media.WAV, store.load(assertNotNull(audio.id))?.mimeType)
+        val sent = fornax.bodies.getValue("/v1/audio/speech")
+        assertTrue("Beat three eggs, real easy." in sent, sent)
+        assertTrue("\"voice\":\"am_test\"" in sent, sent)
+        val invocation = context.llmInvocations.single()
+        assertEquals("a-hosted-model", invocation.interaction.llm.model)
+        val prompt = invocation.prompt
+        for (expected in listOf("Walter", "Spinach omelette", "Step 2. Cook them with the spinach.")) assertTrue(expected in prompt, prompt)
+        assertFalse("{{" in prompt, prompt)
+        for (expected in listOf("never talks as if they share a past", "don't quote or imitate any character")) assertTrue(expected in prompt, prompt)
+    }
+
+    @Test
+    fun `Walter is told when the fridge is sparse, and not otherwise`() {
+        val one = Ingredients(listOf(DetectedObject("eggs", Box(0.1, 0.2, 0.3, 0.4))), null, "Ingredients found")
+        val three = Ingredients(
+            listOf("eggs", "spinach", "lemon").map { DetectedObject(it, Box(0.1, 0.2, 0.3, 0.4)) },
+            null,
+            "Ingredients found",
+        )
+
+        val sparse = walterPrompt(one)
+        assertTrue("hardly anything in their fridge (eggs)" in sparse, sparse)
+        assertTrue("not much there" in sparse, sparse)
+        assertTrue("hardly anything in their fridge (nothing recognisable)" in walterPrompt(Ingredients(emptyList(), null, "No ingredients found")))
+        val full = walterPrompt(three)
+        assertTrue("In their fridge: eggs, spinach, lemon." in full, full)
+        assertFalse("hardly anything" in full, full)
+        val unread = walterPrompt(Ingredients(emptyList(), null, "No ingredients found: no model", ran = false))
+        assertTrue("couldn't be read" in unread, unread)
+        assertFalse("hardly anything" in unread, unread)
+    }
+
+    @Test
+    fun `as Walter, with no speech model, the chat model isn't asked, and one that can't run leaves no intro`() {
+        val missing = FakeOperationContext()
+
+        val none = agent(StubFornax(models = StubFornax.DEFAULT_MODELS - "kokoro"), speaking = walter).readAloud(omelette, eggsAndSpinach, missing)
+
+        assertFalse(none.ran)
+        assertNull(none.intro)
+        assertTrue(missing.llmInvocations.isEmpty())
+        val loading = FakeOperationContext()
+        loading.expectResponse(walterSays)
+
+        val notLoaded = agent(StubFornax(notLoaded = setOf("/v1/audio/speech")), speaking = walter).readAloud(omelette, eggsAndSpinach, loading)
+
+        assertEquals(RecipeAudio(null, "Not read aloud: kokoro can't run now (model_not_loaded)", ran = false), notLoaded)
     }
 
     @Test
@@ -165,7 +278,7 @@ class FridgeToTableAgentTest {
         val agent = agent(StubFornax(notLoaded = setOf("/v1/images/generations")))
 
         val picture = agent.drawDish(omelette)
-        val audio = agent.readAloud(omelette)
+        val audio = agent.readAloud(omelette, eggsAndSpinach, FakeOperationContext())
 
         assertNull(picture.id)
         assertFalse(picture.ran)
@@ -208,7 +321,7 @@ class FridgeToTableAgentTest {
 
         assertTrue(ingredients.ran)
         assertNull(ingredients.markedPhotoId)
-        assertEquals("No ingredients found by qwen3-vl-4b, on this computer", ingredients.note)
+        assertEquals("No ingredients found by qwen3-vl-4b, on the agent's own GPU", ingredients.note)
         val context = FakeOperationContext()
         context.expectResponse(omelette.recipe)
         agent.planRecipe(Request("Soup", "Typed"), ingredients, Tips(emptyList(), "Tips"), context)

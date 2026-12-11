@@ -19,17 +19,17 @@ describe('StepList', () => {
     const { container } = render(
       <StepList
         steps={{
-          findIngredients: { step: 'findIngredients', state: 'done', model: 'qwen3-vl-4b, on this computer', note: 'Ingredients found by qwen3-vl-4b, on this computer' },
-          drawDish: { step: 'drawDish', state: 'running', model: 'flux2-klein, on this computer' },
-          readAloud: { step: 'readAloud', state: 'waiting', model: 'kokoro, on this computer' },
+          findIngredients: { step: 'findIngredients', state: 'done', model: 'qwen3-vl-4b, on the agent\'s own GPU', note: 'Ingredients found by qwen3-vl-4b, on the agent\'s own GPU' },
+          drawDish: { step: 'drawDish', state: 'running', model: 'flux2-klein, on the agent\'s own GPU' },
+          readAloud: { step: 'readAloud', state: 'waiting', model: 'kokoro, on the agent\'s own GPU' },
         }}
       />,
     )
 
-    expect(item(container, 'findIngredients').textContent).toContain('Ingredients found by qwen3-vl-4b, on this computer')
-    expect(item(container, 'drawDish').textContent).toContain('Image generation: flux2-klein, on this computer')
+    expect(item(container, 'findIngredients').textContent).toContain('Ingredients found by qwen3-vl-4b, on the agent\'s own GPU')
+    expect(item(container, 'drawDish').textContent).toContain('Image generation: flux2-klein, on the agent\'s own GPU')
     expect(item(container, 'drawDish').dataset.state).toBe('running')
-    expect(item(container, 'readAloud').textContent).toContain('Speech: kokoro, on this computer')
+    expect(item(container, 'readAloud').textContent).toContain('Speech: kokoro, on the agent\'s own GPU')
   })
 
   it('says why a step could not run, and that a typed request needed no transcription', () => {

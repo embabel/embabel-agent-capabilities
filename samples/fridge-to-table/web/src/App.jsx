@@ -182,6 +182,7 @@ function MealView({ meal }) {
         <IonCardContent>
           {picture.id && <img className="dish" src={mediaUrl(picture.id)} alt={recipe.recipe.title} />}
           <p><IonNote>{picture.note}</IonNote></p>
+          {audio.intro && <p className="intro">{'\u201c'}{audio.intro}{'\u201d'}</p>}
           {audio.id && <audio controls src={mediaUrl(audio.id)} />}
           <p><IonNote>{audio.note}</IonNote></p>
         </IonCardContent>

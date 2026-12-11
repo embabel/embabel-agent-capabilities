@@ -22,7 +22,7 @@ const COLORS = { done: 'success', unavailable: 'warning', skipped: 'medium', wai
 
 /**
  * Each step's progress, as the event stream sends it: before and while it runs, the model it uses; once done,
- * what it did ("Ingredients found by qwen3-vl-4b, on this computer").
+ * what it did ("Ingredients found by qwen3-vl-4b, on the agent's own GPU").
  *
  * @param steps the latest event for each step, by step name
  */

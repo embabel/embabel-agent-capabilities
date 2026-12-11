@@ -31,7 +31,7 @@ class FridgePhoto(@get:JsonIgnore val picture: Media, val id: String)
 class VoiceNote(@get:JsonIgnore val audio: Media)
 
 /**
- * What a step did, as the page shows it: "Ingredients found by qwen3-vl-4b, on this computer".
+ * What a step did, as the page shows it: "Ingredients found by qwen3-vl-4b, on the agent's own GPU".
  *
  * @property ran false when the step's model was missing or couldn't run, and [note] says why
  */
@@ -94,8 +94,17 @@ data class PlannedRecipe(val recipe: Recipe, override val note: String) : StepOu
 /** A picture of the finished dish, in the MediaStore; [id] is null when none could be made. */
 data class DishPicture(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
 
-/** The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read. */
-data class RecipeAudio(val id: String?, override val note: String, override val ran: Boolean = true) : StepOutcome
+/**
+ * The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read.
+ *
+ * @property intro the reader's first words, for the page, when a persona reads it; null when it's read as written
+ */
+data class RecipeAudio(
+    val id: String?,
+    override val note: String,
+    override val ran: Boolean = true,
+    val intro: String? = null,
+) : StepOutcome
 
 /** Everything the agent made: the goal. */
 data class Meal(
