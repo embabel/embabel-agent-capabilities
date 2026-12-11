@@ -55,7 +55,7 @@ function MealView({ meal, picture, pictureFailure, narrator }) {
         </IonCardHeader>
         <IonCardContent>
           {/* Decorative: the note under the photos says no ingredients were found */}
-          {noFood(ingredients) && <img className="fridge-empty" src={emptyFridge} alt="" />}
+          {noFood(ingredients) && <img className="fridge-empty" src={emptyFridge} alt="" width="512" height="512" />}
           <MarkedPhotos meal={meal} />
           <p><IonNote>{ingredients.note}</IonNote></p>
         </IonCardContent>
