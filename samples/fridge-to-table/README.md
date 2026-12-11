@@ -2,6 +2,8 @@
 
 # Fridge to Table
 
+**Status: incubating**, like the library it shows: its code and settings may change between 0.x releases.
+
 Take a photo of your fridge, or a few (the shelves, the vegetable drawer), and say or type what you'd like. Fridge to
 Table finds the ingredients, plans a recipe, reads it aloud and draws the dish. One
 [Embabel](https://github.com/embabel/embabel-agent) agent does it, using every capability in this library.

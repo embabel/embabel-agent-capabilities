@@ -2,6 +2,8 @@
 
 # Embabel Agent Capabilities
 
+**Status: incubating.** APIs may change between 0.x releases.
+
 Models do more than chat and embed. This library gives [Embabel](https://github.com/embabel/embabel-agent) agents
 pictures, speech, transcription, reranking and object detection, with one interface per capability, a registry of
 which models can do what, and agent tools.
