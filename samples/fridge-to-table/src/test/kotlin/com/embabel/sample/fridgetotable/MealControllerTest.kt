@@ -95,7 +95,7 @@ class MealControllerTest {
         val turned = checkNotNull(javaClass.getResource("/fridge-turned.jpg")).readBytes()
         val plain = ImageIO.read(checkNotNull(javaClass.getResource("/fridge.jpg")))
 
-        val meal = client.events(client.start(photo = turned to "image/jpeg", request = "Soup")).last().json
+        val meal = client.events(client.start(photo = turned to "image/jpeg", request = "Soup")).single { it.name == "meal" }.json
 
         val served = ImageIO.read(ByteArrayInputStream(client.mediaBytes(meal["photoId"].asString())))
         assertEquals(plain.width to plain.height, served.width to served.height)
