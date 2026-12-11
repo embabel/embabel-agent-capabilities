@@ -98,7 +98,10 @@ picture. When the picture may hold any of many things, give a `kind` instead, su
 names the things of that kind it sees, at most 20, then boxes only those. Each box is labelled with the name the model
 first gave (`carrot`, even where it boxes `carrots`), and a box labelled with any other name is left out. That is two
 calls to the model instead of one, and none for boxes when it sees nothing of the kind. A box the model repeats exactly
-(once named as it was first given) is kept once, whichever way it is asked.
+(once named as it was first given) is kept once, whichever way it is asked. To merge what several pictures found,
+`DetectedObject.sameKind(a, b)` says whether two labels name the same kind by the rule the names are matched with: alike
+in any case and spacing, or one with `s` or `es` added (`carrot` and `Carrots`), while `pepper` and `green pepper` are
+two kinds.
 
 ## Build
 

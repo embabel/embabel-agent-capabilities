@@ -92,4 +92,9 @@ class ObjectDetectionTest {
         for ((a, b) in listOf("pepper" to "green pepper", "milk" to "oat milk", "carrot" to "carrot cake", "mil" to "milk"))
             assertFalse(DetectedObject.sameKind(a, b), "$a, $b")
     }
+
+    @Test
+    fun `a label is compared trimmed, with each run of spaces as one, in lower case`() {
+        assertEquals("green lettuce", DetectedObject.plain("  Green \t lettuce "))
+    }
 }

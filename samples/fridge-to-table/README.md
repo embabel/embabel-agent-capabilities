@@ -41,12 +41,13 @@ To speak the request, tap **Tap to speak your request**. It listens until a seco
 stop speaking, or 30 s, whichever comes first. Ask for nothing, by voice or typed, and the meal is planned from what's
 in the fridge alone.
 
-The vision model first lists the foods and drinks it sees in the photo, then boxes only those, so it finds what is in
+The vision model first lists the foods and drinks it sees in each photo, then boxes only those, so it finds what is in
 your fridge rather than looking for a fixed list. A box is left out when it covers nearly the whole photo (the model
 couldn't place the food), when it is round the same place as one before it (the model named one thing twice), or when
 the model scores it low (`qwen3-vl-4b` gives no score). A photo a phone stored on its side is turned the way up it is
-shown as it arrives (`Media.upright()`), so the boxes, the marked photo and the photo the page shows agree. The count in "3 ingredients found" is of the kinds of food
-whose boxes are kept: two carrots are one ingredient.
+shown as it arrives (`Media.upright()`), so the boxes, the marked photo and the photo the page shows agree. The count
+in "3 ingredients found" is of the kinds of food whose boxes are kept, merged across the photos: two carrots are one
+ingredient.
 
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
