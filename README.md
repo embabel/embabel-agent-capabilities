@@ -102,7 +102,8 @@ the platform's jar yourself:
 runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.14")   // or fornax-natives-macos-aarch64-metal
 ```
 
-The JVM lets Fornax4j load its native libraries only when told to. Start the application with
+Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
+since `fornax-api` is built for it. The JVM lets Fornax4j load its native libraries only when told to. Start the application with
 `--enable-native-access=ALL-UNNAMED`: in `java` itself, the Spring Boot plugin's `jvmArguments`, and Surefire's
 `argLine`, or as `Enable-Native-Access: ALL-UNNAMED` in an executable jar's manifest. The sample does all of these.
 
