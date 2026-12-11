@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote,
+  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonList, IonListHeader,
 } from '@ionic/react'
-import { warning } from 'ionicons/icons'
+import { checkmarkCircle, warning } from 'ionicons/icons'
 import { checkServer, EXAMPLE, rememberWorked, saveServer, workedServers } from '../lib/server.js'
 import { explain, testServer } from '../lib/connection.js'
 
@@ -123,13 +123,17 @@ export default function ServerScreen({ current, onSaved, onCancel }) {
         )}
       </IonList>
       {problem && <p className="problem" role="alert">{problem}</p>}
-      {said?.ok && <div className="server-result" role="status"><IonNote color="success">{said.text}</IonNote></div>}
+      {said?.ok && (
+        // Ionic's success colour is for icons, not text: on the page it is too faint to read
+        <div className="server-result" role="status">
+          <IonIcon icon={checkmarkCircle} color="success" aria-hidden="true" />{said.text}
+        </div>
+      )}
       {said && !said.ok && <p className="problem server-result" role="alert">{said.text}</p>}
       {suggestion && (
         <div className="ion-padding-horizontal">
           <IonButton
             shape="round"
-            className="server-fill"
             fill="outline"
             onClick={() => {
               tailnetToFill.current = true

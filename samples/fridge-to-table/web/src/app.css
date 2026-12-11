@@ -14,10 +14,11 @@
 
 /*
  * A soft kitchen picture behind the page, under a veil of the page's own background colour: thick enough that text on
- * the page itself (a problem, in Ionic's danger colour) keeps a contrast of 4.5:1 over the lightest part of the picture
+ * the page itself (a problem in Ionic's danger colour, a clear button in its primary or medium colour) keeps a contrast
+ * of 4.5:1 over the darkest part of the picture in light mode, and over its lightest part in dark mode
  */
 ion-content {
-  --veil: rgba(var(--ion-background-color-rgb, 255, 255, 255), 0.86);
+  --veil: rgba(var(--ion-background-color-rgb, 255, 255, 255), 0.9);
   --background: linear-gradient(var(--veil), var(--veil)), url('./kitchen.webp') center / cover no-repeat,
     var(--ion-background-color, #fff);
 }
@@ -34,7 +35,7 @@ ion-card, ion-list.list-md.list-inset, ion-list.list-ios.list-inset {
 ion-card-title { font-size: 1.4rem; font-weight: 700; }
 ion-card-content { font-size: 1rem; }
 ion-card-content h2 { margin-top: 0.75rem; font-weight: 700; color: var(--ion-text-color, #000); }
-ion-button { text-transform: none; font-weight: 600; }
+ion-button { text-transform: none; font-weight: 600; } /* as written, so "Fill in <address>" shows the address as it will be typed */
 ion-button[expand='block'] { --padding-top: 14px; --padding-bottom: 14px; min-height: 48px; }
 
 .preview, .dish { display: block; width: 100%; border-radius: 8px; }
@@ -69,9 +70,8 @@ audio { width: 100%; margin-top: 0.75rem; }
 ion-item > ion-spinner[slot='start'] { width: 24px; height: 24px; margin-inline-end: 32px; }
 
 /* The server address: a plain input, styled as an Ionic stacked label and field */
-.server-result { display: block; margin: 0 16px 12px; }
+.server-result { display: flex; align-items: center; gap: 6px; margin: 0 16px 12px; }
 .server-field { display: grid; gap: 0.3rem; width: 100%; padding: 0.6rem 0; }
-.server-fill { text-transform: none; } /* an address, as it will be typed */
 .server-field span { font-size: 0.8rem; color: var(--ion-color-medium); }
 .server-field input { font: inherit; color: inherit; background: none; border: 0; outline: none; padding: 0; }
 

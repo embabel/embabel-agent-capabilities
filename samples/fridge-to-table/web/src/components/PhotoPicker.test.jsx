@@ -29,6 +29,21 @@ describe('PhotoPicker', () => {
     expect(camera.takePhoto).not.toHaveBeenCalled()
   })
 
+  it('opens the file input from its list item in a browser', () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const { container } = render(<PhotoPicker hasPhoto={false} onPhoto={vi.fn()} />)
+
+      fireEvent.click(container.querySelector('ion-item.photo-picker'))
+
+      expect(click).toHaveBeenCalledTimes(1)
+      expect(click.mock.contexts[0]).toBe(container.querySelector('input[type=file]'))
+      expect(camera.takePhoto).not.toHaveBeenCalled()
+    } finally {
+      click.mockRestore()
+    }
+  })
+
   it("takes the photo with the phone's camera in the Android app, as a JPEG file", async () => {
     native.is = true
     camera.takePhoto.mockResolvedValue({ webPath: 'https://localhost/_capacitor_file_/photo.jpg' })

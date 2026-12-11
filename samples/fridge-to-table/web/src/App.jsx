@@ -133,7 +133,7 @@ function MealView({ meal }) {
     <>
       <IonCard>
         <IonCardHeader>
-          {request.text && <IonCardSubtitle className="asked">You asked: “{request.text}”</IonCardSubtitle>}
+          {request.text && <IonCardSubtitle>You asked: “{request.text}”</IonCardSubtitle>}
           <IonCardTitle>In your fridge</IonCardTitle>
         </IonCardHeader>
         <IonCardContent>
