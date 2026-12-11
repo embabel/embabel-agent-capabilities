@@ -16,7 +16,7 @@ action per step. Embabel plans their order from what each one takes and makes.
 | Step | Capability | Model |
 |---|---|---|
 | `transcribeRequest`: write down the voice note (skipped when the request is typed, or nothing is asked) | `Transcription` | `whisper-base.en` |
-| `findIngredients`: find the foods and drinks in each photo, with a box round each | `ObjectDetection` | `qwen3-vl-4b` |
+| `findIngredients`: find the foods and drinks in each photo, with a box round each, and what isn't food | `ObjectDetection` | `qwen3-vl-4b` |
 | `pickTips`: pick the three cooking notes that fit best | `Reranking` | the server's reranker |
 | `planRecipe`: write the recipe | Embabel's chat | a hosted model, or a local one |
 | `readAloud`: read the recipe aloud, as Walter by default | `SpeechSynthesis` (and Embabel's chat, for Walter's words) | `kokoro` |
@@ -61,6 +61,13 @@ shown as it arrives (`Media.upright()`), so the boxes, the marked photo and the 
 in "3 ingredients found" is of the kinds of food whose boxes are kept, merged across the photos: two carrots are one
 ingredient. When the photos were looked at and no food was kept in any of them, the page shows an empty fridge above
 them.
+
+A fridge holds more than food. Each photo is also asked, the same way, for the things in it that aren't food
+(cleaning products, toiletries, cosmetics, batteries or medicine), and those are kept apart: they get no box, are never
+ingredients, and so never reach the recipe, the tips or the picture. The page lists them in one line under the photos
+("Not food: toothpaste, dish soap"), and Walter has a word about them. When the model puts one among the foods anyway,
+a short list of names in [`NotFood`](src/main/kotlin/com/embabel/sample/fridgetotable/NotFood.kt) (toothpaste, soap,
+batteries and the like, as the last words of a name) still keeps it out; the list knows only those names.
 
 The cooking notes are in [`cooking-notes.txt`](src/main/resources/cooking-notes.txt), one per line.
 
@@ -129,11 +136,37 @@ java -jar samples/fridge-to-table/target/fridge-to-table-0.1.0-SNAPSHOT.jar --fr
 ### Who reads it aloud
 
 `fridge-to-table.speech.persona` in [`application.yml`](src/main/resources/application.yml) (or `PERSONA`) picks who
-reads the recipe aloud. The default, `walter`, is a laid-back, warm cook. The chat model rewrites the recipe in his
-words, from [`prompts/walter.txt`](src/main/resources/prompts/walter.txt), and the page shows his first line. When
-the photos show, all together, fewer than three kinds of ingredient, he says the fridge is a bit bare before he starts.
-He speaks in `kokoro`'s `am_michael` voice (`fridge-to-table.speech.walter-voice`). With `plain`, the recipe is read as written, in
-the speech model's default voice. Either way, the recipe on the page is the same.
+reads the recipe aloud. The default, `walter`, is a laid-back, slightly unhinged cook, whipping up whatever is left in
+an old fridge: he pauses ("Ohhh, man..."), drifts off, is weirdly proud of the oddest thing in there, and dreams up
+wild ideas he then talks himself out of. The recipe he reads stays one a cook can follow: every ingredient with its
+amount, every step in order. The chat model rewrites the recipe in his words, from
+[`prompts/walter.txt`](src/main/resources/prompts/walter.txt), and the page shows his first line. When the photos
+show, all together, fewer than three kinds of ingredient, he says the fridge is a bit bare before he starts; when they
+show something that isn't food, he remarks on it, and never suggests cooking with it, tasting it or adding it to
+anything, even as a joke; his wild ideas are made only of food from the fridge.
+
+He speaks in `kokoro`'s `am_onyx` voice (`fridge-to-table.speech.walter-voice`), at 0.85 of its pace
+(`walter-speed`; 1 is the model's own), and 2.5 semitones lower (`walter-pitch-semitones`; 0 for the voice as it is,
+at most 12 either way). The pitch is moved on the agent's own machine, in plain Kotlin, by
+[`PitchShift`](src/main/kotlin/com/embabel/sample/fridgetotable/PitchShift.kt): the WAV is resampled, which moves its
+pitch and its length together, then stretched back to its length by overlap-add (WSOLA), so his pace stays as set.
+
+A lower voice sounds muffled on a laptop's or a phone's speakers, and the speech model's WAVs are quiet, so his voice
+then goes through an EQ ([`SpeechTone`](src/main/kotlin/com/embabel/sample/fridgetotable/SpeechTone.kt), also plain
+Kotlin): a high-pass at 140 Hz, 4 dB more at 2.5 kHz and 3 dB more at 5 kHz (`walter-eq`; `false` to leave it out).
+Last, it is raised until its loudest sample is 1 dB below full scale (`walter-peak-dbfs`; blank to leave the level as
+it is). Together they are what `sox in.wav out.wav highpass 140 equalizer 2500 1q +4 equalizer 5000 1q +3 gain -n -1`
+does.
+
+With `plain`, the recipe is read as written, in the speech model's default voice, at its own pace, pitch and level,
+with no EQ. Either way, the recipe on the page is the same.
+
+Either way too, what is spoken is first made ready for speech
+([`SpokenText`](src/main/kotlin/com/embabel/sample/fridgetotable/SpokenText.kt)), since the speech model reads `1/2`
+as "one, two" and `tbsp` letter by letter: fractions are said as words ("half a cup", "one and a half", "three
+quarters", and `5/8` as "five over eight"), `½` and the like too; `tbsp`, `tsp`, `g`, `kg`, `ml`, `l`, `°C`, `°F`,
+`min` and `hr` after a number are said in full; and `3-4` is "3 to 4". The page, and Walter's words in the meal
+(`audio.script`), keep them as written.
 
 ## The API
 
@@ -145,7 +178,8 @@ The page uses an HTTP API, which any other client can use too:
 - `GET /api/runs/{id}/events` streams the run as server-sent events. Each `step` event gives a step's state (`waiting`,
   `running`, `done`, `unavailable` or `skipped`), its model and, once done, what it did. A `meal` event carries
   everything the run made but the dish's picture, as soon as it is ready: with it the photos' ids (`photoIds`), and for
-  each photo the ingredients found in it, with their boxes, and its marked copy (`ingredients.photos`). A `picture`
+  each photo the ingredients found in it, with their boxes, and its marked copy (`ingredients.photos`), what isn't food
+  (`ingredients.notFood`), and, when Walter reads, all he says (`audio.script`). A `picture`
   event (its `id` and `note`) follows once the dish is drawn, or a `pictureFailed` event (a `message`) if it couldn't
   be; either ends the stream, and the meal stands. A `failed` event says why a run stopped before its meal.
 - `GET /api/media/{id}` serves a photo, a marked photo, a picture or a recording the run saved.
@@ -198,9 +232,10 @@ fornax server -m qwen3-vl-4b -m whisper-base.en -m kokoro -m z-image-turbo -m qw
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table
 ```
 
-Another live test, `FindIngredientsIT`, needs only `qwen3-vl-4b`. It finds the ingredients in both photos below, three
+Another live test, `FindIngredientsIT`, needs only `qwen3-vl-4b`. It finds the ingredients in the photos below, three
 times each: the foods in each are found, and no egg or cheese in the one that has none. It also checks that
-`fridge-turned.jpg` has its boxes in the same places as `fridge.jpg`.
+`fridge-turned.jpg` has its boxes in the same places as `fridge.jpg`, and that the toothpaste and dish soap in
+`fridge-not-food.jpg` are found as not food, and never as ingredients.
 
 ```sh
 FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fridge-to-table -Dtest=FindIngredientsIT
@@ -212,6 +247,9 @@ FORNAX_URL=http://127.0.0.1:54154 mvn -Pintegration-tests verify -pl samples/fri
   (`flux2-klein`) on Fornax4j.
 - [`fridge-turned.jpg`](src/test/resources/fridge-turned.jpg) is `fridge.jpg` stored on its side, with the EXIF tag
   that turns it upright, as a phone stores a photo.
+- The photo of a fridge with toothpaste and dish soap among the food,
+  [`fridge-not-food.jpg`](src/test/resources/fridge-not-food.jpg), was made for this sample with Z-Image-Turbo
+  (`z-image-turbo`) on Fornax4j.
 - The photo of a home fridge with no eggs or cheese, [`fridge-at-home.jpg`](src/test/resources/fridge-at-home.jpg), was
   made for this sample with FLUX.2 [klein] 4B (`flux2-klein`) on Fornax4j.
 - The voice note, [`request.wav`](src/test/resources/request.wav) ("Something quick and vegetarian for two, please.

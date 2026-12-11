@@ -31,6 +31,9 @@ import javax.sound.sampled.AudioFileFormat
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * A stand-in for a Fornax4j server, answering each route the agent uses as fornax-server does, with no models.
@@ -38,14 +41,28 @@ import javax.sound.sampled.AudioSystem
  * @param models the model ids `GET /v1/models` lists, with their capability
  * @param notLoaded routes that answer 409 `model_not_loaded`, as a server started with `--load explicit` does
  * @param seen what the vision model answers when asked which foods it sees
- * @param found what the vision model answers when asked for boxes
+ * @param found what the vision model answers when asked for boxes round them
+ * @param speech the WAV the speech model answers with
  */
 class StubFornax(
     private val models: Map<String, String> = DEFAULT_MODELS,
     private val notLoaded: Set<String> = emptySet(),
     private val seen: String = SEEN,
     private val found: String = FOUND,
+    private val speech: ByteArray = WAV,
 ) : AutoCloseable {
+
+    /** What the vision model answers when asked which things that aren't food it sees; a test may change it. */
+    @Volatile var notFoodSeen: String = "[]"
+
+    /** What the vision model answers when asked for boxes round the things that aren't food; a test may change it. */
+    @Volatile var notFoodFound: String = "[]"
+
+    /** Whether the last question about a picture asked for what isn't food, so the boxes asked for next are for those. */
+    @Volatile private var lookingForNotFood = false
+
+    /** The text of each chat request without a picture (the recipe's, Walter's), in the order asked. */
+    val prompts: MutableList<String> = CopyOnWriteArrayList()
 
     /** Each request's path, in the order they came. */
     val paths: MutableList<String> = CopyOnWriteArrayList()
@@ -94,23 +111,36 @@ class StubFornax(
                 {"index": 2, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.5}, {"index": 4, "relevance_score": 0.1}
             ]}""")
             "/v1/images/generations" -> exchange.reply(200, """{"data": [{"b64_json": "${Base64.getEncoder().encodeToString(PICTURE)}"}]}""")
-            "/v1/audio/speech" -> exchange.reply(200, WAV, "audio/wav")
+            "/v1/audio/speech" -> exchange.reply(200, speech, "audio/wav")
             else -> exchange.reply(404, """{"error": {"message": "No route $path", "code": "not_found"}}""")
         }
     }
 
     /**
-     * For a request with a picture in it, the names of what's in it or boxes, whichever it asks for; Walter's words for
-     * his prompt; otherwise a recipe, as a chat model answering for Embabel would.
+     * For a request with a picture in it, the names of what's in it or boxes, whichever it asks for, for the foods or
+     * for what isn't food; Walter's words for his prompt, with a remark on each thing that isn't food it names;
+     * otherwise a recipe, as a chat model answering for Embabel would.
      */
-    private fun chat(request: String) =
+    private fun chat(request: String): String {
         if ("image_url" in request) {
             val question = JSON.readTree(request)["messages"][0]["content"][1]["text"].asString()
             questions += question
-            if (question.startsWith("List the")) seen else found
-        } else if ("You are Walter" in request) """{"intro": "$WALTER_INTRO", "script": "$WALTER_INTRO Beat three eggs, man."}"""
-        else """{"title": "Spinach and cheddar omelette", "ingredients": ["3 eggs", "a handful of spinach", "30 g cheddar"],
+            return when {
+                question.startsWith("List the ${NotFood.KIND}") -> notFoodSeen.also { lookingForNotFood = true }
+                question.startsWith("List the") -> seen.also { lookingForNotFood = false }
+                lookingForNotFood -> notFoodFound
+                else -> found
+            }
+        }
+        val prompt = JSON.readTree(request)["messages"].joinToString("\n") { it["content"].let { content -> if (content.isString) content.asString() else content.toString() } }
+        prompts += prompt
+        if ("You are Walter" in prompt) {
+            val remarks = Regex("and not food: ([^.]+)\\.").find(prompt)?.groupValues?.get(1)?.let { " Whoa, $it, man. Not dinner." }.orEmpty()
+            return """{"intro": "$WALTER_INTRO", "script": "$WALTER_INTRO$remarks Beat three eggs, man."}"""
+        }
+        return """{"title": "Spinach and cheddar omelette", "ingredients": ["3 eggs", "a handful of spinach", "30 g cheddar"],
             "steps": ["Beat the eggs.", "Wilt the spinach.", "Cook the omelette and fold in the cheese."], "minutes": 15}"""
+    }
 
     private fun HttpExchange.reply(status: Int, body: String) = reply(status, body.toByteArray(), "application/json")
 
@@ -148,6 +178,23 @@ class StubFornax(
             val format = AudioFormat(8000f, 16, 1, true, false)
             AudioSystem.write(AudioInputStream(ByteArrayInputStream(ByteArray(8000)), format, 4000), AudioFileFormat.Type.WAVE, it)
         }.toByteArray()
+
+        /** [seconds] of a pure tone at [hertz], as a WAV of 16-bit samples, at kokoro's 24 kHz unless [rate] says. */
+        fun tone(hertz: Double, seconds: Double, rate: Float = 24000f, channels: Int = 1): ByteArray {
+            val frames = (rate * seconds).roundToInt()
+            val bytes = ByteArray(frames * 2 * channels)
+            for (i in 0 until frames) {
+                val value = (12000 * sin(2 * PI * hertz * i / rate)).roundToInt()
+                for (c in 0 until channels) {
+                    val at = (i * channels + c) * 2
+                    bytes[at] = value.toByte()
+                    bytes[at + 1] = (value shr 8).toByte()
+                }
+            }
+            return ByteArrayOutputStream().also {
+                AudioSystem.write(AudioInputStream(ByteArrayInputStream(bytes), AudioFormat(rate, 16, channels, true, false), frames.toLong()), AudioFileFormat.Type.WAVE, it)
+            }.toByteArray()
+        }
 
         private val JSON = jacksonObjectMapper()
 

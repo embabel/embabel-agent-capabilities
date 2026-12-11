@@ -84,12 +84,17 @@ class FridgeToTableAgent(
 
     /**
      * The ingredients in one photo, and the photo with a box round each. The model first says which foods it sees,
-     * then boxes only those: asked to find a food by name, it tends to box something for it, there or not.
+     * then boxes only those: asked to find a food by name, it tends to box something for it, there or not. It is then
+     * asked, the same way, for what isn't food ([NotFood.KIND]), and the two are sorted ([NotFood.split]), so that
+     * toothpaste the model took for food is still not an ingredient.
      */
     private fun findIn(photo: FridgePhoto, model: String): PhotoIngredients {
-        val found = placed(detection.detectObjects(DetectionRequest(photo.picture, model, kind = FOODS)))
+        val (found, notFood) = NotFood.split(
+            placed(detection.detectObjects(DetectionRequest(photo.picture, model, kind = FOODS))),
+            placed(detection.detectObjects(DetectionRequest(photo.picture, model, kind = NotFood.KIND))),
+        )
         val marked = if (found.isEmpty()) null else store.save(MarkedPhoto.mark(photo.picture, found)).id
-        return PhotoIngredients(photo.id, found, marked)
+        return PhotoIngredients(photo.id, found, marked, notFood)
     }
 
     /** The cooking notes that best fit the request and what's in the fridge. */
@@ -144,7 +149,9 @@ class FridgeToTableAgent(
 
     /**
      * The recipe, read aloud: as written, or, as Walter, in words the chat model writes for him, told whether the
-     * fridge was [sparse].
+     * fridge was [sparse] and what in it isn't food, and spoken at his speed, moved to his pitch ([PitchShift]),
+     * then equalised and raised to his peak ([SpeechTone]). Either way, fractions and abbreviations are spoken as words
+     * ([SpokenText]); the recipe and Walter's script, as shown, stay as written.
      */
     @Action
     fun readAloud(planned: PlannedRecipe, ingredients: Ingredients, context: OperationContext): RecipeAudio = using(
@@ -153,7 +160,7 @@ class FridgeToTableAgent(
     ) { model, named ->
         when (speaking.persona) {
             Persona.PLAIN -> {
-                val audio = speech.speak(SpeechRequest(planned.recipe.spoken(), model))
+                val audio = speech.speak(SpeechRequest(SpokenText.normalise(planned.recipe.spoken()), model))
                 RecipeAudio(store.save(audio).id, "Read aloud by $named")
             }
             Persona.WALTER -> {
@@ -162,20 +169,31 @@ class FridgeToTableAgent(
                     prompt(WALTER_PROMPT, mapOf("fridge" to fridge(ingredients), "recipe" to planned.recipe.spoken())),
                     SpokenScript::class.java,
                 )
-                val audio = speech.speak(SpeechRequest(words.script, model, voice = speaking.walterSpeaksIn))
-                RecipeAudio(store.save(audio).id, "Read aloud as Walter by $named, in words by ${chat.named}", intro = words.intro)
+                val spoken = speech.speak(SpeechRequest(SpokenText.normalise(words.script), model, voice = speaking.walterSpeaksIn, speed = speaking.walterSpeed))
+                val audio = SpeechTone.shape(PitchShift.shift(spoken, speaking.walterPitchSemitones), speaking.walterEq, speaking.walterPeakDbfs)
+                RecipeAudio(store.save(audio).id, "Read aloud as Walter by $named, in words by ${chat.named}", intro = words.intro, script = words.script)
             }
         }
     }
 
-    /** What Walter is told about the fridge: when it's [sparse], to say so first. */
-    private fun fridge(ingredients: Ingredients): String = when {
-        !ingredients.ran -> "The photo of their fridge couldn't be read."
-        sparse(ingredients) -> "There was hardly anything in their fridge (" +
-            (ingredients.names.joinToString(", ").ifEmpty { "nothing recognisable" }) +
-            "). Say so first, kindly and in his own words, in the spirit of: " +
-            "\"OK, not much there, but here's what you need to do, man, OK?\""
-        else -> "In their fridge: ${ingredients.names.joinToString(", ")}."
+    /**
+     * What Walter is told about the fridge: when it's [sparse], to say so first, and what's in it that isn't food, to
+     * joke about.
+     */
+    private fun fridge(ingredients: Ingredients): String {
+        val food = when {
+            !ingredients.ran -> "The photo of their fridge couldn't be read."
+            sparse(ingredients) -> "There was hardly anything in their fridge (" +
+                (ingredients.names.joinToString(", ").ifEmpty { "nothing recognisable" }) +
+                "). Say so first, kindly and in his own words, in the spirit of: " +
+                "\"Ohhh, man... not much in there. But that's cool. That's cool. Here's what we do.\""
+            else -> "In their fridge: ${ingredients.names.joinToString(", ")}."
+        }
+        val notFood = ingredients.notFood.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: return food
+        return "$food\nAlso in their fridge, and not food: $notFood. Right after the intro, he notices each one, " +
+            "saying its name ($notFood), and jokes about finding it in a fridge. They are never ingredients: they go " +
+            "nowhere near the food, and he never suggests cooking with them, tasting them or adding them to anything, " +
+            "not even as a joke he talks himself out of."
     }
 
     /** The meal, ready to show: everything but the picture, which is drawn after it. */

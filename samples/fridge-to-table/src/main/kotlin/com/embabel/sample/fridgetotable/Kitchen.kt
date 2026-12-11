@@ -64,8 +64,14 @@ data class Request(val text: String, override val note: String, override val ran
  *
  * @property photoId the photo, in the MediaStore
  * @property markedPhotoId the photo with a labelled box round each ingredient, in the MediaStore; null when none were found
+ * @property notFood what else is in the photo that isn't food, such as toothpaste ([NotFood]): never an ingredient
  */
-data class PhotoIngredients(val photoId: String, val found: List<DetectedObject>, val markedPhotoId: String?)
+data class PhotoIngredients(
+    val photoId: String,
+    val found: List<DetectedObject>,
+    val markedPhotoId: String?,
+    val notFood: List<DetectedObject> = emptyList(),
+)
 
 /** The ingredients in the photos, photo by photo; empty when none could be looked at. */
 data class Ingredients(
@@ -74,9 +80,23 @@ data class Ingredients(
     override val ran: Boolean = true,
 ) : StepOutcome {
 
-    /** Each kind of ingredient once, across the photos, in the order first found ([IngredientNames.merged]). */
+    /**
+     * Each kind of ingredient once, across the photos, in the order first found ([IngredientNames.merged]). Never one
+     * that isn't food: one [NotFood.named], or found as not food in any photo, is left out.
+     */
     @get:JsonIgnore
-    val names: List<String> get() = IngredientNames.merged(photos.flatMap { photo -> photo.found.map { it.label } })
+    val names: List<String> get() = notFood.let { notFood ->
+        IngredientNames.merged(photos.flatMap { photo -> photo.found.map { it.label } })
+            .filter { name -> !NotFood.named(name) && notFood.none { DetectedObject.sameKind(it, name) } }
+    }
+
+    /**
+     * Each kind of thing that isn't food once, across the photos, in the order first found: "toothpaste". With them,
+     * any among the foods that [NotFood.named] says isn't food.
+     */
+    val notFood: List<String> get() = IngredientNames.merged(
+        photos.flatMap { photo -> photo.notFood.map { it.label } + photo.found.map { it.label }.filter(NotFood::named) },
+    )
 }
 
 /** The cooking notes that best fit the request and the ingredients, best first. */
@@ -113,12 +133,14 @@ data class DishPicture(val id: String?, override val note: String, override val 
  * The recipe read aloud, in the MediaStore; [id] is null when it couldn't be read.
  *
  * @property intro the reader's first words, for the page, when a persona reads it; null when it's read as written
+ * @property script everything a persona says, when one reads it; null when it's read as written
  */
 data class RecipeAudio(
     val id: String?,
     override val note: String,
     override val ran: Boolean = true,
     val intro: String? = null,
+    val script: String? = null,
 ) : StepOutcome
 
 /**

@@ -57,6 +57,7 @@ function MealView({ meal, picture, pictureFailure, narrator }) {
           {/* Decorative: the note under the photos says no ingredients were found */}
           {noFood(ingredients) && <img className="fridge-empty" src={emptyFridge} alt="" width="512" height="512" />}
           <MarkedPhotos meal={meal} />
+          {ingredients.notFood?.length > 0 && <p className="not-food">Not food: {ingredients.notFood.join(', ')}</p>}
           <p><IonNote>{ingredients.note}</IonNote></p>
         </IonCardContent>
       </IonCard>

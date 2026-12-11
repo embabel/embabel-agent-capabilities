@@ -147,6 +147,8 @@ ion-textarea.request .native-textarea::placeholder { font-size: 0.875em; }
 }
 /* No food found: an empty fridge, above the photos */
 .fridge-empty { display: block; width: 50%; height: auto; max-width: 200px; margin: 0 auto 12px; border-radius: 12px; }
+/* What the photos show that isn't food (toothpaste, say): one quiet line under them */
+.not-food { margin-top: 8px; font-size: 0.9em; color: var(--ion-color-medium); }
 
 /* The photos taken so far: a row of thumbnails, each with its remove button on its corner */
 .thumbnails { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 16px 12px; padding: 10px 0 0; list-style: none; }
