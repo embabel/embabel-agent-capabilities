@@ -151,7 +151,9 @@ The models then run on that server, which loads them, keeps them and downloads t
 [In your JVM, or on a Fornax4j Server](#in-your-jvm-or-on-a-fornax4j-server) for when to use one.
 `embabel.capabilities.fornax.mode` (`in-process` or `server`) overrides the choice the URL makes: `mode: server` with
 no URL stops the application at startup with an error that says so. An application can also give its own
-`FornaxConfig` bean, to put some models on another server, say.
+`FornaxConfig` bean, to put some models on another server, say, or to wait for a server less long than Fornax4j's
+defaults: 10 seconds to connect, an hour for a reply to begin, and 5 minutes for each next byte of one. A server
+waited for past one of them is a `FornaxException` with the code `server_unreachable`.
 
 ### Server only: leave out the engines
 

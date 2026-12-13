@@ -35,6 +35,7 @@ import org.fornax4j.api.FornaxConfig
 import java.io.ByteArrayInputStream
 import java.net.ServerSocket
 import java.net.URI
+import java.time.Duration
 import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
@@ -406,5 +407,18 @@ class FornaxCapabilitiesTest {
 
         assertEquals(FornaxException.SERVER_UNREACHABLE, e.code)
         assertEquals(0, e.status)
+    }
+
+    @Test
+    fun `a server that doesn't answer within the config's timeout is a Fornax error naming the bound`() {
+        server.answers["/v1/models"] = { Thread.sleep(2_000); StubServer.Answer(200, "application/json", """{"data": []}""".toByteArray()) }
+        val config = FornaxConfig.builder().server(server.url).requestTimeout(Duration.ofMillis(250)).build()
+        val fornax = Fornax.open(config).also(opened::add)
+
+        val e = assertThrows<FornaxException> { FornaxCapabilities(fornax, config).models() }
+
+        assertEquals(FornaxException.SERVER_UNREACHABLE, e.code)
+        assertEquals(0, e.status)
+        assertTrue("250 ms" in e.message!!, e.message)
     }
 }

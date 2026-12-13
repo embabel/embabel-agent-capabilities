@@ -327,7 +327,10 @@ class FornaxException @JvmOverloads constructor(
         /** The model can't do what was asked of it (a speech model asked to rerank). */
         const val MODEL_REFUSED = "model_refused"
 
-        /** The Fornax4j Server can't be reached. */
+        /**
+         * The Fornax4j Server can't be reached, or was waited for past one of its config's timeouts (to connect, for
+         * a reply to begin, or for the next byte of one), which the message names.
+         */
         const val SERVER_UNREACHABLE = "server_unreachable"
 
         /** The Fornax4j Server refused the key (a 401 or 403). */
