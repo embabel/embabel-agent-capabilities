@@ -421,4 +421,23 @@ class FornaxCapabilitiesTest {
         assertEquals(0, e.status)
         assertTrue("250 ms" in e.message!!, e.message)
     }
+
+    @Test
+    fun `a reply that stalls past the config's read timeout is a Fornax error naming the bound`() {
+        server.model("qwen3-vl-4b", "chat", "vision")
+        server.answers["/v1/chat/completions"] = {
+            StubServer.Answer(200, "text/event-stream", "data: ".toByteArray(), stallMillis = 3_000)
+        }
+        val config = FornaxConfig.builder().server(server.url).readTimeout(Duration.ofMillis(250)).build()
+        val fornax = Fornax.open(config).also(opened::add)
+        val png = Media(StubServer.png(), Media.PNG)
+
+        val e = assertThrows<FornaxException> {
+            FornaxCapabilities(fornax, config).detectObjects(DetectionRequest(png, "qwen3-vl-4b", listOf("cup")))
+        }
+
+        assertEquals(FornaxException.SERVER_UNREACHABLE, e.code)
+        assertEquals(0, e.status)
+        assertTrue("250 ms" in e.message!!, e.message)
+    }
 }

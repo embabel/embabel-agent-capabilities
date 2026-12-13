@@ -40,8 +40,11 @@ class StubServer : AutoCloseable {
         val text: String get() = String(body, Charsets.ISO_8859_1)
     }
 
-    /** An answer: its status, content type and body. */
-    data class Answer(val status: Int, val type: String, val body: ByteArray)
+    /**
+     * An answer: its status, content type and body. With a [stallMillis], the body is sent as far as it goes and the
+     * reply then stays open that long, without a byte: a server that stalls mid-reply.
+     */
+    data class Answer(val status: Int, val type: String, val body: ByteArray, val stallMillis: Long = 0)
 
     /** Each model the server lists, as its JSON listing: by its id. */
     val models: MutableMap<String, String> = linkedMapOf()
@@ -108,8 +111,12 @@ class StubServer : AutoCloseable {
             else -> Answer(404, "application/json", """{"error": {"message": "no route $path", "code": "not_found"}}""".toByteArray())
         }
         exchange.responseHeaders.add("Content-Type", answer.type)
-        exchange.sendResponseHeaders(answer.status, answer.body.size.toLong())
+        exchange.sendResponseHeaders(answer.status, if (answer.stallMillis > 0) 0 else answer.body.size.toLong())
         exchange.responseBody.write(answer.body)
+        if (answer.stallMillis > 0) {
+            exchange.responseBody.flush()
+            Thread.sleep(answer.stallMillis)
+        }
     }
 
     companion object {
