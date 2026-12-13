@@ -28,9 +28,9 @@ import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
 import com.embabel.agent.capabilities.tools.TranscriptionTools
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
-import org.liberationdata.fornax.api.spi.LocalProvider
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.spi.LocalProvider
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration

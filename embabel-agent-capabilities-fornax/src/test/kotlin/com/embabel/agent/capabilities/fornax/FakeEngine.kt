@@ -15,18 +15,18 @@
  */
 package com.embabel.agent.capabilities.fornax
 
-import org.liberationdata.fornax.api.Capability
-import org.liberationdata.fornax.api.Download
-import org.liberationdata.fornax.api.DownloadProgress
-import org.liberationdata.fornax.api.FornaxConfig
-import org.liberationdata.fornax.api.Image
-import org.liberationdata.fornax.api.ImageMaker
-import org.liberationdata.fornax.api.ImageRequest
-import org.liberationdata.fornax.api.Model
-import org.liberationdata.fornax.api.ModelInfo
-import org.liberationdata.fornax.api.Speaker
-import org.liberationdata.fornax.api.Speech
-import org.liberationdata.fornax.api.spi.LocalProvider
+import org.fornax4j.api.Capability
+import org.fornax4j.api.Download
+import org.fornax4j.api.DownloadProgress
+import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.Image
+import org.fornax4j.api.ImageMaker
+import org.fornax4j.api.ImageRequest
+import org.fornax4j.api.Model
+import org.fornax4j.api.ModelInfo
+import org.fornax4j.api.Speaker
+import org.fornax4j.api.Speech
+import org.fornax4j.api.spi.LocalProvider
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer

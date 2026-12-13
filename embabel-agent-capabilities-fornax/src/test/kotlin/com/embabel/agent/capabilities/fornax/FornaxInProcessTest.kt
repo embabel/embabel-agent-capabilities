@@ -26,11 +26,11 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
-import org.liberationdata.fornax.api.ModelFailedException
-import org.liberationdata.fornax.api.NoDiskSpaceException
-import org.liberationdata.fornax.api.NoRoomException
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.ModelFailedException
+import org.fornax4j.api.NoDiskSpaceException
+import org.fornax4j.api.NoRoomException
 import org.slf4j.LoggerFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

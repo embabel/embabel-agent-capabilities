@@ -15,11 +15,11 @@
  */
 package com.embabel.agent.capabilities.autoconfigure
 
-import org.liberationdata.fornax.api.Capability
-import org.liberationdata.fornax.api.FornaxConfig
-import org.liberationdata.fornax.api.Model
-import org.liberationdata.fornax.api.ModelInfo
-import org.liberationdata.fornax.api.spi.LocalProvider
+import org.fornax4j.api.Capability
+import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.Model
+import org.fornax4j.api.ModelInfo
+import org.fornax4j.api.spi.LocalProvider
 
 /** An in-process engine with one image model and nothing else, found as Fornax4j's own are, so the in-process mode starts. */
 class TestEngine : LocalProvider {

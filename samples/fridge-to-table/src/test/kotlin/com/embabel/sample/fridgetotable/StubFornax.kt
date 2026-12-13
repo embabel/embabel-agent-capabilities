@@ -18,8 +18,8 @@ package com.embabel.sample.fridgetotable
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream

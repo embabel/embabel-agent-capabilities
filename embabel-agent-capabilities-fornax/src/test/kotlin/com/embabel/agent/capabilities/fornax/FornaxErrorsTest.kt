@@ -16,9 +16,9 @@
 package com.embabel.agent.capabilities.fornax
 
 import org.junit.jupiter.api.Test
-import org.liberationdata.fornax.api.HubAccessDeniedException
-import org.liberationdata.fornax.api.ServerFailedException
-import org.liberationdata.fornax.api.UnexpectedReplyException
+import org.fornax4j.api.HubAccessDeniedException
+import org.fornax4j.api.ServerFailedException
+import org.fornax4j.api.UnexpectedReplyException
 import java.util.concurrent.CancellationException
 import kotlin.test.assertEquals
 import kotlin.test.assertSame

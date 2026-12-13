@@ -110,7 +110,7 @@ silicon. Only that one jar comes. Maven picks it by profile; Gradle doesn't read
 the platform's jar yourself:
 
 ```kotlin
-runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.14")   // or fornax-natives-macos-aarch64-metal
+runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.4.0")   // or fornax-natives-macos-aarch64-metal
 ```
 
 Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
@@ -151,7 +151,9 @@ The models then run on that server, which loads them, keeps them and downloads t
 [In your JVM, or on a Fornax4j Server](#in-your-jvm-or-on-a-fornax4j-server) for when to use one.
 `embabel.capabilities.fornax.mode` (`in-process` or `server`) overrides the choice the URL makes: `mode: server` with
 no URL stops the application at startup with an error that says so. An application can also give its own
-`FornaxConfig` bean, to put some models on another server, say.
+`FornaxConfig` bean, to put some models on another server, say, or to wait for a server less long than Fornax4j's
+defaults: 10 seconds to connect, an hour for a reply to begin, and 5 minutes for each next byte of one. A server
+waited for past one of them is a `FornaxException` with the code `server_unreachable`.
 
 ### Server only: leave out the engines
 
@@ -269,7 +271,7 @@ The unit tests need no GPU and no models: the provider runs against a stub Forna
 server client, and against a fake in-process engine. The live tests (`*IT`) are left out of that run, and run in
 either place.
 
-On a Fornax4j Server (0.3.13 or later), started with the models they use; give its address in `FORNAX_URL` (and
+On a Fornax4j Server (0.4.0 or later), started with the models they use; give its address in `FORNAX_URL` (and
 `FORNAX_API_KEY`, if it has a key):
 
 ```sh
