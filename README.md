@@ -110,7 +110,7 @@ silicon. Only that one jar comes. Maven picks it by profile; Gradle doesn't read
 the platform's jar yourself:
 
 ```kotlin
-runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.3.14")   // or fornax-natives-macos-aarch64-metal
+runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.4.0")   // or fornax-natives-macos-aarch64-metal
 ```
 
 Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
@@ -269,7 +269,7 @@ The unit tests need no GPU and no models: the provider runs against a stub Forna
 server client, and against a fake in-process engine. The live tests (`*IT`) are left out of that run, and run in
 either place.
 
-On a Fornax4j Server (0.3.13 or later), started with the models they use; give its address in `FORNAX_URL` (and
+On a Fornax4j Server (0.4.0 or later), started with the models they use; give its address in `FORNAX_URL` (and
 `FORNAX_API_KEY`, if it has a key):
 
 ```sh

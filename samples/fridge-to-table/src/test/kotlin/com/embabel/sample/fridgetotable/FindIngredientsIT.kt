@@ -23,7 +23,7 @@ import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.condition.EnabledIf
-import org.liberationdata.fornax.api.Fornax
+import org.fornax4j.api.Fornax
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.math.abs

@@ -34,13 +34,13 @@ import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcript
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
-import org.liberationdata.fornax.api.Chat
-import org.liberationdata.fornax.api.ChatRequest
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
-import org.liberationdata.fornax.api.Message
-import org.liberationdata.fornax.api.ModelInfo
-import org.liberationdata.fornax.api.Ranking
+import org.fornax4j.api.Chat
+import org.fornax4j.api.ChatRequest
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.Message
+import org.fornax4j.api.ModelInfo
+import org.fornax4j.api.Ranking
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
@@ -53,14 +53,14 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.imageio.ImageIO
-import org.liberationdata.fornax.api.Capability as Trait
-import org.liberationdata.fornax.api.Image as FornaxImage
-import org.liberationdata.fornax.api.ImageRequest as FornaxImageRequest
+import org.fornax4j.api.Capability as Trait
+import org.fornax4j.api.Image as FornaxImage
+import org.fornax4j.api.ImageRequest as FornaxImageRequest
 
 /**
  * Fornax4j's images, speech, transcription, reranking and object detection, and its list of models, through its
  * `fornax-api`: the same calls whether the models run in-process, in this JVM, or on a Fornax4j Server. Where they run
- * is the [Fornax]'s config ([org.liberationdata.fornax.api.FornaxConfig]): `FornaxConfig.local()` for in-process,
+ * is the [Fornax]'s config ([org.fornax4j.api.FornaxConfig]): `FornaxConfig.local()` for in-process,
  * `FornaxConfig.builder().server(uri, apiKey).build()` for a server.
  *
  * One provider, several capabilities: this implements each one Fornax4j offers. Objects are found by a vision model

@@ -16,18 +16,18 @@
 package com.embabel.agent.capabilities.fornax
 
 import com.embabel.agent.capabilities.CapabilityUnavailableException
-import org.liberationdata.fornax.api.HubAccessDeniedException
-import org.liberationdata.fornax.api.ModelFailedException
-import org.liberationdata.fornax.api.ModelRefusedException
-import org.liberationdata.fornax.api.NoDiskSpaceException
-import org.liberationdata.fornax.api.NoRoomException
-import org.liberationdata.fornax.api.NotLoadedException
-import org.liberationdata.fornax.api.ServerFailedException
-import org.liberationdata.fornax.api.ServerRefusedException
-import org.liberationdata.fornax.api.ServerUnreachableException
-import org.liberationdata.fornax.api.UnexpectedReplyException
-import org.liberationdata.fornax.api.UnknownModelException
-import org.liberationdata.fornax.api.UnsupportedCapabilityException
+import org.fornax4j.api.HubAccessDeniedException
+import org.fornax4j.api.ModelFailedException
+import org.fornax4j.api.ModelRefusedException
+import org.fornax4j.api.NoDiskSpaceException
+import org.fornax4j.api.NoRoomException
+import org.fornax4j.api.NotLoadedException
+import org.fornax4j.api.ServerFailedException
+import org.fornax4j.api.ServerRefusedException
+import org.fornax4j.api.ServerUnreachableException
+import org.fornax4j.api.UnexpectedReplyException
+import org.fornax4j.api.UnknownModelException
+import org.fornax4j.api.UnsupportedCapabilityException
 import java.util.concurrent.CancellationException
 
 /**

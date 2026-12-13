@@ -15,7 +15,7 @@
  */
 package com.embabel.sample.fridgetotable
 
-import org.liberationdata.fornax.api.FornaxConfig
+import org.fornax4j.api.FornaxConfig
 import java.net.URI
 
 /**

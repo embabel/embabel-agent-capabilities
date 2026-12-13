@@ -30,8 +30,8 @@ import com.embabel.agent.capabilities.fornax.StubServer.Companion.JSON
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
 import java.io.ByteArrayInputStream
 import java.net.ServerSocket
 import java.net.URI
@@ -355,7 +355,7 @@ class FornaxCapabilitiesTest {
 
         assertEquals(FornaxException.MODEL_FAILED, e.code)
         assertEquals(1, server.to("/v1/images/generations").size)
-        assertEquals("org.liberationdata.fornax.api.ModelFailedException", e.cause!!.javaClass.name)
+        assertEquals("org.fornax4j.api.ModelFailedException", e.cause!!.javaClass.name)
     }
 
     @Test

@@ -32,8 +32,8 @@ import com.embabel.agent.capabilities.tools.TranscriptionTools
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.liberationdata.fornax.api.Fornax
-import org.liberationdata.fornax.api.FornaxConfig
+import org.fornax4j.api.Fornax
+import org.fornax4j.api.FornaxConfig
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -226,6 +226,6 @@ class CapabilitiesAutoConfigurationTest {
 
     private companion object {
         /** Where Fornax4j's engines are found: hidden, there are none. */
-        const val ENGINES = "META-INF/services/org.liberationdata.fornax.api.spi.LocalProvider\$Factory"
+        const val ENGINES = "META-INF/services/org.fornax4j.api.spi.LocalProvider\$Factory"
     }
 }
