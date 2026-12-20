@@ -62,7 +62,7 @@ internal object FornaxErrors {
      * naming [what], its interrupt kept: the future is cancelled, which stops the work at its next step (in-process, or
      * on a Fornax4j Server that streams it), and nothing is started for a thread interrupted already. So an interrupted
      * call never answers, even when its answer had just come; a failure that came first is thrown as itself. A future
-     * cancelled elsewhere is a [CancellationException] too.
+     * cancelled elsewhere is a [CancellationException] too. An [Error] is thrown as it is, as [calling] leaves one.
      */
     fun <T> awaiting(what: String, start: () -> Future<T>): T {
         if (Thread.currentThread().isInterrupted) throw interrupted(what)
@@ -73,7 +73,8 @@ internal object FornaxErrors {
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (e: ExecutionException) {
-            throw translate(e.cause ?: e)
+            val cause = e.cause ?: e
+            throw cause as? Error ?: translate(cause)
         }
         future.cancel(true)
         throw interrupted(what)

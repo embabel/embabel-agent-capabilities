@@ -102,6 +102,17 @@ class FornaxErrorsTest {
     }
 
     @Test
+    fun `an error waited for is thrown as itself, as a blocking call's is, not as a Fornax error`() {
+        val error = AssertionError("a native call broke")
+
+        val e = assertThrows<AssertionError> {
+            FornaxErrors.awaiting<String>("an image") { CompletableFuture.failedFuture<String>(error) }
+        }
+
+        assertSame(error, e)
+    }
+
+    @Test
     fun `a future cancelled elsewhere is a cancellation, the thread not interrupted`() {
         assertThrows<CancellationException> {
             FornaxErrors.awaiting<String>("an image") { CompletableFuture<String>().apply { cancel(true) } }
