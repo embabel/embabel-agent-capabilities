@@ -59,17 +59,27 @@
              tests run against a fake engine, and must never load a real model -->
         <profile>
             <id>integration-tests</id>
+            <!-- At the versions Fornax4j's BOM names, as the starter takes them: its natives have a version of their own -->
+            <dependencyManagement>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.fornax4j</groupId>
+                        <artifactId>fornax-bom</artifactId>
+                        <version>${fornax4j.version}</version>
+                        <type>pom</type>
+                        <scope>import</scope>
+                    </dependency>
+                </dependencies>
+            </dependencyManagement>
             <dependencies>
                 <dependency>
                     <groupId>org.fornax4j</groupId>
                     <artifactId>fornax</artifactId>
-                    <version>${fornax4j.version}</version>
                     <scope>test</scope>
                 </dependency>
                 <dependency>
                     <groupId>org.fornax4j</groupId>
                     <artifactId>fornax-natives</artifactId>
-                    <version>${fornax4j.version}</version>
                     <type>pom</type>
                     <scope>test</scope>
                 </dependency>

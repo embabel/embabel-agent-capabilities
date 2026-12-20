@@ -28,11 +28,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.fornax4j.api.Fornax
 import org.fornax4j.api.FornaxConfig
+import org.fornax4j.api.Image
 import org.fornax4j.api.ModelFailedException
 import org.fornax4j.api.NoDiskSpaceException
 import org.fornax4j.api.NoRoomException
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -171,6 +175,30 @@ class FornaxInProcessTest {
         assertEquals(FornaxException.MODEL_FAILED, e.code)
         assertEquals(0, e.status)
         assertEquals(listOf("flux2-klein"), FakeEngine.calls)
+    }
+
+    @Test
+    fun `a picture interrupted part-way is cancelled, which stops the engine, and the interrupt is kept`() {
+        FakeEngine.onDisk += "flux2-klein"
+        val drawing = CompletableFuture<List<Image>>().also { FakeEngine.drawing = it }
+        var failure: Throwable? = null
+        var interruptKept = false
+        val call = Thread {
+            try {
+                capabilities.generateImages(ImageRequest("x", model = "flux2-klein"))
+            } catch (e: Throwable) {
+                failure = e
+            }
+            interruptKept = Thread.currentThread().isInterrupted
+        }.apply { start() }
+        while (FakeEngine.calls.isEmpty()) Thread.sleep(5)
+
+        call.interrupt()
+        call.join(10_000)
+
+        assertIs<CancellationException>(failure)
+        assertTrue(interruptKept, "the interrupt was swallowed")
+        assertTrue(drawing.isCancelled, "the engine draws on")
     }
 
     @Test

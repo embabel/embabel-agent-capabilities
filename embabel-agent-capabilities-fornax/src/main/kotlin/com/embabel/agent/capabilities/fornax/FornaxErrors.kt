@@ -29,6 +29,8 @@ import org.fornax4j.api.UnexpectedReplyException
 import org.fornax4j.api.UnknownModelException
 import org.fornax4j.api.UnsupportedCapabilityException
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Future
 
 /**
  * Fornax4j's exceptions as this library's, in one place, the same in-process and from a Fornax4j Server: a model that
@@ -53,6 +55,32 @@ internal object FornaxErrors {
         } catch (e: RuntimeException) {
             throw translate(e)
         }
+
+    /**
+     * The answer of the future [start] gives, waited for on the calling thread, its failure [translate]d. A thread
+     * interrupted before the call, while it waits, or by the time the answer comes fails with a [CancellationException]
+     * naming [what], its interrupt kept: the future is cancelled, which stops the work at its next step (in-process, or
+     * on a Fornax4j Server that streams it), and nothing is started for a thread interrupted already. So an interrupted
+     * call never answers, even when its answer had just come; a failure that came first is thrown as itself. A future
+     * cancelled elsewhere is a [CancellationException] too. An [Error] is thrown as it is, as [calling] leaves one.
+     */
+    fun <T> awaiting(what: String, start: () -> Future<T>): T {
+        if (Thread.currentThread().isInterrupted) throw interrupted(what)
+        val future = calling(start)
+        try {
+            val answer = future.get()
+            if (!Thread.currentThread().isInterrupted) return answer
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (e: ExecutionException) {
+            val cause = e.cause ?: e
+            throw cause as? Error ?: translate(cause)
+        }
+        future.cancel(true)
+        throw interrupted(what)
+    }
+
+    private fun interrupted(what: String) = CancellationException("Interrupted while waiting for $what")
 
     fun translate(e: Throwable): RuntimeException = when (e) {
         is CapabilityUnavailableException, is FornaxException, is CancellationException -> e as RuntimeException

@@ -16,12 +16,16 @@
 package com.embabel.agent.capabilities.fornax
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.fornax4j.api.HubAccessDeniedException
 import org.fornax4j.api.ServerFailedException
 import org.fornax4j.api.UnexpectedReplyException
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** The errors the provider's tests don't reach through a stub server or the fake engine. */
 class FornaxErrorsTest {
@@ -72,5 +76,63 @@ class FornaxErrorsTest {
         val cancelled = CancellationException()
 
         assertSame(cancelled, FornaxErrors.translate(cancelled))
+    }
+
+    @Test
+    fun `an answer that comes to a thread interrupted by then is dropped, as cancelled, the interrupt kept`() {
+        val answered = CompletableFuture.completedFuture("an image")
+
+        try {
+            assertThrows<CancellationException> {
+                FornaxErrors.awaiting<String>("an image") { Thread.currentThread().interrupt(); answered }
+            }
+            assertTrue(Thread.currentThread().isInterrupted, "the interrupt was swallowed")
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    @Test
+    fun `a thread interrupted before the call starts nothing, and is cancelled, the interrupt kept`() {
+        var started = false
+
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows<CancellationException> {
+                FornaxErrors.awaiting<String>("an image") { started = true; CompletableFuture.completedFuture("an image") }
+            }
+            assertTrue(Thread.currentThread().isInterrupted, "the interrupt was swallowed")
+        } finally {
+            Thread.interrupted()
+        }
+        assertFalse(started, "work was started for a thread interrupted already")
+    }
+
+    @Test
+    fun `a failure waited for is translated, from the future's wrapper`() {
+        val e = assertThrows<FornaxException> {
+            FornaxErrors.awaiting<String>("an image") { CompletableFuture.failedFuture<String>(UnexpectedReplyException("http://127.0.0.1:1", "sent HTML")) }
+        }
+
+        assertEquals(FornaxException.UNEXPECTED_REPLY, e.code)
+    }
+
+    @Test
+    fun `an error waited for is thrown as itself, as a blocking call's is, not as a Fornax error`() {
+        val error = AssertionError("a native call broke")
+
+        val e = assertThrows<AssertionError> {
+            FornaxErrors.awaiting<String>("an image") { CompletableFuture.failedFuture<String>(error) }
+        }
+
+        assertSame(error, e)
+    }
+
+    @Test
+    fun `a future cancelled elsewhere is a cancellation, the thread not interrupted`() {
+        assertThrows<CancellationException> {
+            FornaxErrors.awaiting<String>("an image") { CompletableFuture<String>().apply { cancel(true) } }
+        }
+        assertFalse(Thread.currentThread().isInterrupted)
     }
 }
