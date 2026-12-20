@@ -112,12 +112,18 @@ class FornaxCapabilities private constructor(
     /** The models Fornax4j has: in-process, those on disk; on a server, those it serves. */
     override fun models(): List<CapableModel> = FornaxErrors.calling { fornax.models() }.map(::capableModel)
 
+    /**
+     * Drawn off the calling thread, which waits: interrupting it (as cancelling a job does) fails the call at once with
+     * a [java.util.concurrent.CancellationException], the interrupt kept, and stops the drawing at its next step,
+     * in-process or on a Fornax4j Server, which streams it (0.4.4 and later; an older one draws on to the end). An
+     * interrupted call returns no images, even ones that had just come ([FornaxErrors.awaiting]).
+     */
     override fun generateImages(request: ImageRequest): List<Media> {
         val maker = model(request.model, Trait.IMAGE) { fornax.imageMaker(it) }
         val asked = FornaxImageRequest(
             request.prompt, request.width, request.height, request.count, request.steps, request.cfgScale, request.seed,
         )
-        return FornaxErrors.calling { maker.generate(asked) }.map { Media.png(it.png()) }
+        return FornaxErrors.awaiting("${maker.id()}'s images") { maker.generateAsync(asked) }.map { Media.png(it.png()) }
     }
 
     override fun speak(request: SpeechRequest): Media {

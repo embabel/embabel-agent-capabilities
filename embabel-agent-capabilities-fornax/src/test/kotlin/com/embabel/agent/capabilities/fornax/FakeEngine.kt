@@ -24,6 +24,7 @@ import org.fornax4j.api.ImageMaker
 import org.fornax4j.api.ImageRequest
 import org.fornax4j.api.Model
 import org.fornax4j.api.ModelInfo
+import org.fornax4j.api.Progress
 import org.fornax4j.api.Speaker
 import org.fornax4j.api.Speech
 import org.fornax4j.api.spi.LocalProvider
@@ -71,7 +72,15 @@ class FakeEngine : LocalProvider {
             return List(request.n()) { Image.of(StubServer.png(request.width(), request.height())) }
         }
 
-        override fun generateAsync(request: ImageRequest): CompletableFuture<List<Image>> = CompletableFuture.completedFuture(generate(request))
+        /** [generate]'s answer, or its failure, as a future; or, when [drawing] is set, that, after the call is counted. */
+        override fun generateAsync(request: ImageRequest, progress: Consumer<Progress>): CompletableFuture<List<Image>> {
+            drawing?.let { calls += id; return it }
+            return try {
+                CompletableFuture.completedFuture(generate(request))
+            } catch (e: RuntimeException) {
+                CompletableFuture.failedFuture(e)
+            }
+        }
 
         override fun speak(text: String, voice: String?, speed: Float): Speech {
             calls += id
@@ -96,12 +105,16 @@ class FakeEngine : LocalProvider {
         /** What each call throws, when set. */
         @Volatile var failure: RuntimeException? = null
 
+        /** A drawing under way, which each image call answers with when set: done, or cancelled, by whoever holds it. */
+        @Volatile var drawing: CompletableFuture<List<Image>>? = null
+
         fun reset() {
             onDisk.clear()
             sizes.clear()
             downloaded.clear()
             calls.clear()
             failure = null
+            drawing = null
         }
     }
 }

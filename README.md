@@ -110,7 +110,7 @@ silicon. Only that one jar comes. Maven picks it by profile; Gradle doesn't read
 the platform's jar yourself:
 
 ```kotlin
-runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.4.0")   // or fornax-natives-macos-aarch64-metal
+runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.4.4")   // or fornax-natives-macos-aarch64-metal
 ```
 
 Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
@@ -154,6 +154,11 @@ no URL stops the application at startup with an error that says so. An applicati
 `FornaxConfig` bean, to put some models on another server, say, or to wait for a server less long than Fornax4j's
 defaults: 10 seconds to connect, an hour for a reply to begin, and 5 minutes for each next byte of one. A server
 waited for past one of them is a `FornaxException` with the code `server_unreachable`.
+
+A picture can be stopped part-way: interrupt the thread waiting in `generateImages` (as cancelling a job does), and
+the call fails at once with a `CancellationException`, the thread's interrupt kept, and the drawing stops at its next
+step, in-process or on a Fornax4j Server 0.4.4 or later. An older server draws the picture to its end. An interrupted
+call returns no images, even ones that had just come.
 
 ### Server only: leave out the engines
 
