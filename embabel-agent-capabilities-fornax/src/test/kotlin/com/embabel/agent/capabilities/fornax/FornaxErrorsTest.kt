@@ -93,6 +93,22 @@ class FornaxErrorsTest {
     }
 
     @Test
+    fun `a thread interrupted before the call starts nothing, and is cancelled, the interrupt kept`() {
+        var started = false
+
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows<CancellationException> {
+                FornaxErrors.awaiting<String>("an image") { started = true; CompletableFuture.completedFuture("an image") }
+            }
+            assertTrue(Thread.currentThread().isInterrupted, "the interrupt was swallowed")
+        } finally {
+            Thread.interrupted()
+        }
+        assertFalse(started, "work was started for a thread interrupted already")
+    }
+
+    @Test
     fun `a failure waited for is translated, from the future's wrapper`() {
         val e = assertThrows<FornaxException> {
             FornaxErrors.awaiting<String>("an image") { CompletableFuture.failedFuture<String>(UnexpectedReplyException("http://127.0.0.1:1", "sent HTML")) }
