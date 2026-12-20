@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+**Cancelling a picture stops the drawing.** Interrupting a thread waiting on `generateImages` fails the call at once
+with a `CancellationException`, keeps the interrupt and returns no images. The drawing stops at its next step, in your
+JVM or on a Fornax4j Server 0.4.4 or later; an older server answers as before and draws to the end.
+
+**Needs Fornax4j 0.4.4.** To move from 0.2.x:
+
+- Raise Fornax4j to 0.4.4 wherever you pin it. Since 0.4.4 its natives carry a version of their own, and Fornax4j
+  refuses natives built from other native sources (the 0.4.0 natives the 0.2.0 notes asked you to pin included). Import
+  `org.fornax4j:fornax-bom:0.4.4` and give `fornax-natives-*` no version, as the README's Gradle snippet now does.
+  Maven builds through the starter need no change.
+- If you implement Fornax4j's `ImageMaker` yourself, add `generateAsync(ImageRequest, Consumer<Progress>)`, which is
+  now the abstract method (`generateAsync(ImageRequest)` became a default).
+
+Also, from Fornax4j 0.4.0 to 0.4.4:
+
+- In your JVM, a model that isn't loaded (models loaded only on request) is now a `CapabilityUnavailableException` with
+  code `model_not_loaded`, as a server's 409 already was.
+- In your JVM, pictures (and video, songs and stems) wait between their steps while chat, embeddings, speech or live
+  transcription run on the same GPU, and one picture runs on a device at a time, so concurrent `generateImages` calls
+  queue. `-Dfornax.gpu.lingerMs` and `-Dfornax.gpu.maxParkMs` tune this.
+- An exception type a worker process doesn't register arrives as Fornax4j's `WorkerException`; through this library it
+  is still a `FornaxException` with no code.
+- API keys are held as secrets inside fornax-api and no longer print in logs or exceptions.
+
 ## 0.2.0
 
 **Breaking: needs Fornax4j 0.4.0.** Fornax4j 0.4.0 moved its packages from `org.liberationdata.fornax` to
