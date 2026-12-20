@@ -107,10 +107,12 @@ That's all. With no `embabel.capabilities.fornax.url`, the models run in your JV
 engines (`org.fornax4j:fornax`) and `org.fornax4j:fornax-natives`, whose POM picks the GPU natives for the machine
 that builds: `fornax-natives-linux-x86_64-vulkan` on Linux x86-64, `fornax-natives-macos-aarch64-metal` on Apple
 silicon. Only that one jar comes. Maven picks it by profile; Gradle doesn't read Maven profiles, so with Gradle name
-the platform's jar yourself:
+the platform's jar yourself, at the version Fornax4j's BOM names (the natives have a version of their own, and
+Fornax4j refuses to load natives built from other native sources than its own):
 
 ```kotlin
-runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan:0.4.4")   // or fornax-natives-macos-aarch64-metal
+implementation(platform("org.fornax4j:fornax-bom:0.4.4"))
+runtimeOnly("org.fornax4j:fornax-natives-linux-x86_64-vulkan")   // or fornax-natives-macos-aarch64-metal
 ```
 
 Fornax4j needs Java 22 or newer, for the Foreign Function & Memory API; that holds for the provider in either place,
