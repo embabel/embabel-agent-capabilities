@@ -276,6 +276,27 @@ class CapabilitiesAutoConfigurationTest {
     }
 
     @Test
+    fun `the embedding service depends on the Fornax, so it closes first`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3")
+            .run { context ->
+                val beans = context.beanFactory
+                assertThat(beans.getDependenciesForBean("fornaxEmbeddingService")).contains("fornaxCapabilities")
+                assertThat(beans.getDependenciesForBean("fornaxCapabilities")).contains("fornax")
+            }
+    }
+
+    @Test
+    fun `another embedding service, such as Embabel's own, sits beside the Fornax4j one`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3")
+            .withBean("otherEmbeddings", EmbeddingService::class.java, { OwnEmbeddings.service() })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context.getBeansOfType(EmbeddingService::class.java).values.map { it.name })
+                    .containsExactlyInAnyOrder("own", "bge-m3")
+            }
+    }
+
+    @Test
     fun `an application's own Fornax4j embedding service wins`() {
         runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3")
             .withBean(FornaxEmbeddingService::class.java, { OwnEmbeddings.service() })

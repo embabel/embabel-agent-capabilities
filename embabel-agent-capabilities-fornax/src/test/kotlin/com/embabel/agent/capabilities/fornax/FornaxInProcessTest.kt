@@ -242,4 +242,13 @@ class FornaxInProcessTest {
         assertEquals(FornaxException.MODEL_NOT_FOUND, e.code)
         assertEquals(emptyList(), FakeEngine.calls)
     }
+
+    @Test
+    fun `an embedding model that failed to open is opened again on the next embed`() {
+        val embeddings = capabilities.embeddingService("bge-m3")
+        assertThrows<FornaxException> { embeddings.embed("hello") }
+
+        FakeEngine.onDisk += "bge-m3"
+        assertEquals(listOf(5f, 0f, 0f, 0f), embeddings.embed("hello").toList())
+    }
 }

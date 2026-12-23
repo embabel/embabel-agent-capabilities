@@ -102,6 +102,8 @@ class FornaxCapabilitiesAutoConfiguration {
     /**
      * Embeddings from the Fornax4j model `embabel.capabilities.fornax.embedding.model`, opened on the first embed. Closed
      * with the application, before the [Fornax] it depends on: embeds running then finish before their model goes.
+     * Missing only as a [FornaxEmbeddingService]: another `EmbeddingService` (Embabel's own ONNX or OpenAI one) doesn't
+     * stop it, as the model was named here on purpose, and Embabel chooses among embedding services by name.
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean

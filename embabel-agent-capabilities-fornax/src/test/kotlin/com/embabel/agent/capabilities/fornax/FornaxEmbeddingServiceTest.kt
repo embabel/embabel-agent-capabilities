@@ -132,6 +132,17 @@ class FornaxEmbeddingServiceTest {
     }
 
     @Test
+    fun `a failed dimensions probe is not remembered, so the next read asks again`() {
+        val embedder = FakeEmbedder(failure = ModelFailedException("the GPU stopped"))
+        val service = service(embedder)
+        assertThrows<FornaxException> { service.dimensions }
+
+        embedder.failure = null
+        assertEquals(3, service.dimensions)
+        assertEquals(2, embedder.calls.size)
+    }
+
+    @Test
     fun `no texts embed nothing and ask nothing of the model`() {
         val embedder = FakeEmbedder()
         assertEquals(emptyList(), service(embedder).embed(emptyList()))

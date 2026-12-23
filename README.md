@@ -240,7 +240,9 @@ you.
 
 Name a Fornax4j embedding model, and the application has a `FornaxEmbeddingService` for it: Embabel Agent's own
 `EmbeddingService`, which Embabel uses like any other, named after the model, with provider
-`fornax`. It runs where the other models do, in-process or on the Fornax4j Server.
+`fornax`. It runs where the other models do, in-process or on the Fornax4j Server. It sits beside any other
+`EmbeddingService` the application has, such as Embabel's own, and stands back only for a `FornaxEmbeddingService` of the
+application's; Embabel picks among them by name, as with `embabel.models.default-embedding-model: bge-m3`.
 
 ```yaml
 embabel:
