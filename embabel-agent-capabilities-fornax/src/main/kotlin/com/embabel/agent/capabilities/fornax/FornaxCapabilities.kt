@@ -36,6 +36,8 @@ import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.TranscriptionRequest
 import org.fornax4j.api.Chat
 import org.fornax4j.api.ChatRequest
+import org.fornax4j.api.Embedder
+import org.fornax4j.api.Embeddings
 import org.fornax4j.api.Fornax
 import org.fornax4j.api.FornaxConfig
 import org.fornax4j.api.Message
@@ -65,7 +67,8 @@ import org.fornax4j.api.ImageRequest as FornaxImageRequest
  *
  * One provider, several capabilities: this implements each one Fornax4j offers. Objects are found by a vision model
  * through chat, asked for labelled boxes ([VisionGrounding]), after being asked what it sees when the request names a
- * kind of thing.
+ * kind of thing. Embeddings are Embabel Agent's own [com.embabel.common.ai.model.EmbeddingService], which
+ * [embeddingService] gives for one model.
  *
  * A request that names no model gets the readiest one that can do it ([models]: loaded, then loading, then cold).
  * In-process, a model that isn't on disk yet is downloaded into the Hugging Face cache before its first call, with a
@@ -195,6 +198,35 @@ class FornaxCapabilities private constructor(
             .withTemperature(0.0)
             .withMaxTokens(maxTokens)
         return FornaxErrors.calling { chat.chat(asked) {} }.text()
+    }
+
+    /**
+     * Embabel Agent's embedding service over the Fornax4j embedding [model] (such as `bge-m3`), with the [dimensions]
+     * of its vectors if known ([FornaxEmbeddingService]). The model is opened on the first embed, not now, so that an
+     * application starts while its Fornax4j Server is down; in-process, it is downloaded before its first embed, as
+     * the other capabilities' models are, saying so in the log. It belongs to the [fornax], which unloads it when it
+     * closes: closing the service lets the embeds running finish first.
+     */
+    @JvmOverloads
+    fun embeddingService(model: String, dimensions: Int? = null): FornaxEmbeddingService =
+        FornaxEmbeddingService(EmbedderOnFirstCall(model), dimensions)
+
+    /** The embedding model [id], opened on its first call, and in-process on disk before each. */
+    private inner class EmbedderOnFirstCall(private val id: String) : Embedder {
+        @Volatile
+        private var opened: Embedder? = null
+
+        private fun opened(): Embedder = opened ?: FornaxErrors.calling { fornax.embedder(id) }.also { opened = it }
+
+        override fun id() = id
+
+        override fun capabilities(): Set<Trait> = opened().capabilities()
+
+        override fun embed(texts: List<String>): Embeddings {
+            val embedder = opened()
+            onDisk(id)
+            return embedder.embed(texts)
+        }
     }
 
     override fun toString() = "FornaxCapabilities(${server ?: "in-process"})"

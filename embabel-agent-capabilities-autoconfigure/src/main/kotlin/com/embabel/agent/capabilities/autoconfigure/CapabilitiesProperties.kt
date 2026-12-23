@@ -51,6 +51,21 @@ class CapabilitiesProperties {
 
         /** The address set, or null for none or a blank one. */
         val server: URI? get() = url?.takeIf { it.toString().isNotBlank() }
+
+        val embedding = Embedding()
+    }
+
+    /** `embabel.capabilities.fornax.embedding.*`: embeddings through Fornax4j, Embabel Agent's `EmbeddingService`. */
+    class Embedding {
+
+        /**
+         * The Fornax4j embedding model, such as `bge-m3`: set, there is a `FornaxEmbeddingService` for it. Unset or
+         * blank, there is none.
+         */
+        var model: String? = null
+
+        /** The length of its vectors, if known. Unset, they are learned from the first one it embeds. */
+        var dimensions: Int? = null
     }
 
     /** Where the models run. */

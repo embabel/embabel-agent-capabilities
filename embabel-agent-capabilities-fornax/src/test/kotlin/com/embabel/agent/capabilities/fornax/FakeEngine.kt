@@ -18,6 +18,8 @@ package com.embabel.agent.capabilities.fornax
 import org.fornax4j.api.Capability
 import org.fornax4j.api.Download
 import org.fornax4j.api.DownloadProgress
+import org.fornax4j.api.Embedder
+import org.fornax4j.api.Embeddings
 import org.fornax4j.api.FornaxConfig
 import org.fornax4j.api.Image
 import org.fornax4j.api.ImageMaker
@@ -33,8 +35,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
 
 /**
- * An in-process engine for tests, found as Fornax4j finds its own engines (`META-INF/services`): it draws images and
- * speaks, with the models [Companion.onDisk] lists, downloading others as [Companion.sizes] says, and throwing
+ * An in-process engine for tests, found as Fornax4j finds its own engines (`META-INF/services`): it draws images,
+ * speaks and embeds, with the models [Companion.onDisk] lists, downloading others as [Companion.sizes] says, and throwing
  * [Companion.failure] from each call when it is set.
  */
 class FakeEngine : LocalProvider {
@@ -43,9 +45,12 @@ class FakeEngine : LocalProvider {
         override fun create(config: FornaxConfig, shared: LocalProvider.Shared): LocalProvider = FakeEngine()
     }
 
-    override fun capabilities(): Set<Capability> = setOf(Capability.IMAGE, Capability.SPEECH)
+    override fun capabilities(): Set<Capability> = setOf(Capability.IMAGE, Capability.SPEECH, Capability.EMBEDDING)
 
-    override fun open(id: String): Model? = if (id in sizes || id in onDisk) FakeModel(id) else null
+    override fun open(id: String): Model? {
+        opened += id
+        return if (id in sizes || id in onDisk) FakeModel(id) else null
+    }
 
     override fun models(): List<ModelInfo> = onDisk.map { ModelInfo(it, setOf(Capability.IMAGE), ModelInfo.State.NOT_LOADED, 0, 1, sizes[it] ?: 1, false) }
 
@@ -62,9 +67,9 @@ class FakeEngine : LocalProvider {
 
     override fun close() {}
 
-    private class FakeModel(private val id: String) : ImageMaker, Speaker {
+    private class FakeModel(private val id: String) : ImageMaker, Speaker, Embedder {
         override fun id() = id
-        override fun capabilities(): Set<Capability> = setOf(Capability.IMAGE, Capability.SPEECH)
+        override fun capabilities(): Set<Capability> = setOf(Capability.IMAGE, Capability.SPEECH, Capability.EMBEDDING)
 
         override fun generate(request: ImageRequest): List<Image> {
             calls += id
@@ -87,6 +92,13 @@ class FakeEngine : LocalProvider {
             failure?.let { throw it }
             return Speech(FloatArray(2400), 24000)
         }
+
+        /** A vector of 4 for each text: its length, then zeros. */
+        override fun embed(texts: List<String>): Embeddings {
+            calls += id
+            failure?.let { throw it }
+            return Embeddings(Array(texts.size) { floatArrayOf(texts[it].length.toFloat(), 0f, 0f, 0f) }, texts.size)
+        }
     }
 
     companion object {
@@ -98,6 +110,9 @@ class FakeEngine : LocalProvider {
 
         /** The models downloaded, in order. */
         val downloaded: MutableList<String> = CopyOnWriteArrayList()
+
+        /** The models opened, in order. */
+        val opened: MutableList<String> = CopyOnWriteArrayList()
 
         /** The models called, in order. */
         val calls: MutableList<String> = CopyOnWriteArrayList()
@@ -112,6 +127,7 @@ class FakeEngine : LocalProvider {
             onDisk.clear()
             sizes.clear()
             downloaded.clear()
+            opened.clear()
             calls.clear()
             failure = null
             drawing = null

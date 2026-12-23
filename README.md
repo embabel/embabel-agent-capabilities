@@ -9,6 +9,8 @@ pictures, speech, transcription, reranking and object detection, with one interf
 which models can do what, and agent tools.
 
 Chat and embeddings stay on Embabel Agent's own `LlmService` and `EmbeddingService`. This library covers the rest.
+Embeddings can now come through Fornax4j too: `FornaxEmbeddingService` is an `EmbeddingService` over a Fornax4j
+embedding model, set by `embabel.capabilities.fornax.embedding.model` ([Embeddings](#embeddings)).
 
 The first provider is [Fornax4j](https://fornax4j.org), which runs the models on your own hardware. A capability is
 an interface, so another provider can stand in without changing the agent.
@@ -54,6 +56,7 @@ use, bigger models or a dedicated GPU box, or to use the models already loaded i
 | Write down what was said | `Transcription` | `TranscriptionTools` | a transcription model (`whisper-base.en`) |
 | Find and box the objects in a picture | `ObjectDetection` | `ObjectDetectionTools` | a chat model with vision (`qwen3-vl-4b`) |
 | Put passages in order of relevance | `Reranking` | none: a retrieval step for code | a reranker (Qwen3-Reranker) |
+| Turn text into vectors ([Embeddings](#embeddings)) | Embabel Agent's `EmbeddingService` (`FornaxEmbeddingService`) | none: Embabel's RAG uses it | an embedding model (`bge-m3`) |
 
 The provider calls Fornax4j's Java API, `fornax-api`, which is the same in both places. Next, as the library catches
 up with what Fornax4j already does: image editing, songs and stem separation. A dedicated detection model
@@ -233,6 +236,32 @@ or, on a server started with `--load explicit` (a server option, with no in-proc
 there. Fornax4j's other errors are a `FornaxException`, with Fornax4j's own as its cause. A model whose computation
 failed part-way (`FornaxException.MODEL_FAILED`) is loaded again by Fornax4j on the next call; it isn't retried for
 you.
+
+### Embeddings
+
+Name a Fornax4j embedding model, and the application has a `FornaxEmbeddingService` for it: Embabel Agent's own
+`EmbeddingService`, which Embabel uses like any other, named after the model, with provider
+`fornax`. It runs where the other models do, in-process or on the Fornax4j Server. It sits beside any other
+`EmbeddingService` the application has, such as Embabel's own, and stands back only for a `FornaxEmbeddingService` of the
+application's; Embabel picks among them by name, as with `embabel.models.default-embedding-model: bge-m3`.
+
+```yaml
+embabel:
+  capabilities:
+    fornax:
+      embedding:
+        model: bge-m3          # unset or blank: no FornaxEmbeddingService
+        dimensions: 1024       # optional: else learned from the first vector; vectors of another length are refused
+```
+
+The model is opened on the first embed, not at startup, so an application starts while its server is down; in-process,
+it is downloaded before its first embed, as the other models are. From code, `fornaxCapabilities.embeddingService("bge-m3")`
+gives one, or `FornaxEmbeddingService(fornax.embedder("bge-m3"))` over a Fornax4j `Embedder` you have.
+
+The service closes with the application, before the `Fornax` does: it refuses new embeds with an
+`IllegalStateException`, and waits up to `FornaxEmbeddingService.CLOSE_WAIT` (5 s) for those running, so that they
+finish before the `Fornax` unloads their model. If one runs longer, it stops waiting, says so in the log, and leaves
+the model to the `Fornax`, which closes as it always does.
 
 ## Models
 
