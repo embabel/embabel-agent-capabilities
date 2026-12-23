@@ -250,7 +250,7 @@ embabel:
     fornax:
       embedding:
         model: bge-m3          # unset or blank: no FornaxEmbeddingService
-        dimensions: 1024       # optional: else learned from the first vector
+        dimensions: 1024       # optional: else learned from the first vector; vectors of another length are refused
 ```
 
 The model is opened on the first embed, not at startup, so an application starts while its server is down; in-process,

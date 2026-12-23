@@ -31,7 +31,8 @@ import kotlin.concurrent.withLock
  *
  * [dimensions] are the length of the model's vectors. Fornax4j doesn't list them without running the model, so unless
  * they are given, they are learned from the first vector embedded, and read before any embed, they embed one text to
- * find out.
+ * find out. Vectors of other lengths than those, or not one for each text, are refused as a [FornaxException]
+ * ([FornaxException.UNEXPECTED_REPLY]), as dimensions given wrong would be.
  *
  * Fornax4j's errors are this library's ([FornaxErrors]): a model that can't run now is a
  * [com.embabel.agent.capabilities.CapabilityUnavailableException], any other a [FornaxException].
@@ -74,7 +75,7 @@ class FornaxEmbeddingService internal constructor(
     private var learned: Int? = dimensions
 
     override val dimensions: Int
-        get() = learned ?: embed(PROBE).let { checkNotNull(learned) { "$name embedded no vector" } }
+        get() = learned ?: embed(PROBE).first().size
 
     private val lock = ReentrantLock()
     private val idle = lock.newCondition()
@@ -91,7 +92,12 @@ class FornaxEmbeddingService internal constructor(
         try {
             if (texts.isEmpty()) return emptyList() // Fornax4j refuses none
             val vectors = FornaxErrors.calling { embedder.embed(texts) }.vectors().toList()
-            if (learned == null) vectors.firstOrNull()?.let { learned = it.size }
+            if (vectors.size != texts.size) throw unexpected("$name embedded ${vectors.size} vectors for ${texts.size} texts")
+            val dimensions = learned ?: vectors.first().size
+            vectors.find { it.size != dimensions }?.let {
+                throw unexpected("$name embedded a vector of ${it.size}, not of its $dimensions dimensions")
+            }
+            learned = dimensions
             return vectors
         } finally {
             lock.withLock {
@@ -100,6 +106,8 @@ class FornaxEmbeddingService internal constructor(
             }
         }
     }
+
+    private fun unexpected(message: String) = FornaxException(0, FornaxException.UNEXPECTED_REPLY, message, null)
 
     /**
      * Refuses new embeds, waits up to [CLOSE_WAIT] for those running to finish, then closes the [Embedder] if the

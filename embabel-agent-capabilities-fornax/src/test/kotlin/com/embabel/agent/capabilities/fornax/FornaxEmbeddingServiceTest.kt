@@ -142,6 +142,39 @@ class FornaxEmbeddingServiceTest {
         assertEquals(2, embedder.calls.size)
     }
 
+    /** An [Embedder] answering every call with [vectors], whatever the texts. */
+    private fun answering(vararg vectors: FloatArray) = object : Embedder {
+        override fun id() = "bge-m3"
+        override fun capabilities(): Set<Capability> = setOf(Capability.EMBEDDING)
+        override fun embed(texts: List<String>) = Embeddings(arrayOf(*vectors), texts.size)
+    }
+
+    @Test
+    fun `vectors not of the dimensions given are refused, not passed on as if they fit`() {
+        val service = service(answering(floatArrayOf(1f, 2f, 3f)), dimensions = 1024)
+        val e = assertThrows<FornaxException> { service.embed("hello") }
+        assertEquals(FornaxException.UNEXPECTED_REPLY, e.code)
+        assertEquals("bge-m3 embedded a vector of 3, not of its 1024 dimensions", e.message)
+        assertEquals(1024, service.dimensions)
+    }
+
+    @Test
+    fun `vectors of different lengths in one batch are refused`() {
+        val service = service(answering(floatArrayOf(1f, 2f, 3f), floatArrayOf(1f, 2f)))
+        val e = assertThrows<FornaxException> { service.embed(listOf("a", "b")) }
+        assertEquals(FornaxException.UNEXPECTED_REPLY, e.code)
+    }
+
+    @Test
+    fun `a vector count not matching the texts is refused, and one text with none is not a NoSuchElementException`() {
+        val many = assertThrows<FornaxException> { service(answering(floatArrayOf(1f), floatArrayOf(2f))).embed("hello") }
+        assertEquals(FornaxException.UNEXPECTED_REPLY, many.code)
+        assertEquals("bge-m3 embedded 2 vectors for 1 texts", many.message)
+
+        val none = assertThrows<FornaxException> { service(answering()).embed("hello") }
+        assertEquals(FornaxException.UNEXPECTED_REPLY, none.code)
+    }
+
     @Test
     fun `no texts embed nothing and ask nothing of the model`() {
         val embedder = FakeEmbedder()
