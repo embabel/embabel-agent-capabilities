@@ -25,6 +25,8 @@ import com.embabel.agent.capabilities.MediaStore
 import com.embabel.agent.capabilities.ModelSource
 import com.embabel.agent.capabilities.Reranking
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import com.embabel.agent.capabilities.fornax.FornaxEmbeddingService
+import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
@@ -224,8 +226,76 @@ class CapabilitiesAutoConfigurationTest {
             }
     }
 
+    @Test
+    fun `without an embedding model, there is no Fornax4j embedding service`() {
+        runner.run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(context).doesNotHaveBean(EmbeddingService::class.java)
+        }
+    }
+
+    @Test
+    fun `an empty embedding model, as from an unset variable, is none`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).doesNotHaveBean(EmbeddingService::class.java)
+            }
+    }
+
+    @Test
+    fun `an embedding model gives a Fornax4j embedding service for it`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3", "embabel.capabilities.fornax.embedding.dimensions=1024")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).hasSingleBean(EmbeddingService::class.java)
+                val embeddings = context.getBean(EmbeddingService::class.java)
+                assertThat(embeddings).isInstanceOf(FornaxEmbeddingService::class.java)
+                assertThat(embeddings.name).isEqualTo("bge-m3")
+                assertThat(embeddings.provider).isEqualTo("fornax")
+                assertThat(embeddings.dimensions).isEqualTo(1024)
+            }
+    }
+
+    @Test
+    fun `an embedding model on a server needs the server only when it embeds, not to start`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.url=http://127.0.0.1:9", "embabel.capabilities.fornax.embedding.model=bge-m3")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).hasSingleBean(FornaxEmbeddingService::class.java)
+            }
+    }
+
+    @Test
+    fun `the embedding service is closed with the application`() {
+        lateinit var embeddings: EmbeddingService
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3")
+            .run { context -> embeddings = context.getBean(EmbeddingService::class.java) }
+
+        assertThrows<IllegalStateException> { embeddings.embed("hello") }
+    }
+
+    @Test
+    fun `an application's own Fornax4j embedding service wins`() {
+        runner.withPropertyValues("embabel.capabilities.fornax.embedding.model=bge-m3")
+            .withBean(FornaxEmbeddingService::class.java, { OwnEmbeddings.service() })
+            .run { context ->
+                assertThat(context).hasSingleBean(FornaxEmbeddingService::class.java)
+                assertThat(context.getBean(FornaxEmbeddingService::class.java).name).isEqualTo("own")
+            }
+    }
+
     private companion object {
         /** Where Fornax4j's engines are found: hidden, there are none. */
         const val ENGINES = "META-INF/services/org.fornax4j.api.spi.LocalProvider\$Factory"
     }
+}
+
+/** An application's own embedding service, over an embedder of its own. */
+private object OwnEmbeddings {
+    fun service() = FornaxEmbeddingService(object : org.fornax4j.api.Embedder {
+        override fun id() = "own"
+        override fun capabilities() = setOf(org.fornax4j.api.Capability.EMBEDDING)
+        override fun embed(texts: List<String>) = org.fornax4j.api.Embeddings(Array(texts.size) { floatArrayOf(1f) }, 0)
+    })
 }

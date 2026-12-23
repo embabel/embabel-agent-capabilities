@@ -214,4 +214,32 @@ class FornaxInProcessTest {
 
         assertTrue("org.fornax4j:fornax-whisper" in e.message!!, e.message)
     }
+
+    @Test
+    fun `an embedding service opens its model on the first embed, downloading it first, once`() {
+        FakeEngine.sizes["bge-m3"] = 1L shl 30
+
+        val embeddings = capabilities.embeddingService("bge-m3")
+        assertEquals(emptyList(), FakeEngine.opened, "opened before any embed")
+        assertEquals("bge-m3", embeddings.name)
+
+        assertEquals(listOf(5f, 0f, 0f, 0f), embeddings.embed("hello").toList())
+        assertEquals(2, embeddings.embed(listOf("a", "b")).size)
+        assertEquals(4, embeddings.dimensions)
+
+        assertEquals(listOf("bge-m3"), FakeEngine.opened)
+        assertEquals(listOf("bge-m3"), FakeEngine.downloaded)
+        assertEquals(listOf("bge-m3", "bge-m3"), FakeEngine.calls)
+        assertEquals("Downloading bge-m3 (1.0 GB) into the Hugging Face cache before its first use", logged().first())
+    }
+
+    @Test
+    fun `an embedding service for a model there isn't fails on its embed, as this library's error, not before`() {
+        val embeddings = capabilities.embeddingService("no-such-model", dimensions = 8)
+        assertEquals(8, embeddings.dimensions)
+
+        val e = assertThrows<FornaxException> { embeddings.embed("hello") }
+        assertEquals(FornaxException.MODEL_NOT_FOUND, e.code)
+        assertEquals(emptyList(), FakeEngine.calls)
+    }
 }

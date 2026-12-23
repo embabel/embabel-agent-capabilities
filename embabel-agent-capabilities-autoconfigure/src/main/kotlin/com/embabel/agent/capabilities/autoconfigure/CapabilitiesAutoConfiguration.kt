@@ -24,6 +24,7 @@ import com.embabel.agent.capabilities.ObjectDetection
 import com.embabel.agent.capabilities.SpeechSynthesis
 import com.embabel.agent.capabilities.Transcription
 import com.embabel.agent.capabilities.fornax.FornaxCapabilities
+import com.embabel.agent.capabilities.fornax.FornaxEmbeddingService
 import com.embabel.agent.capabilities.tools.ImageTools
 import com.embabel.agent.capabilities.tools.ObjectDetectionTools
 import com.embabel.agent.capabilities.tools.SpeechTools
@@ -34,13 +35,18 @@ import org.fornax4j.api.spi.LocalProvider
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.boot.autoconfigure.condition.ConditionOutcome
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate
+import org.springframework.boot.autoconfigure.condition.SpringBootCondition
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.ConditionContext
+import org.springframework.context.annotation.Conditional
 import org.springframework.core.io.ResourceLoader
+import org.springframework.core.type.AnnotatedTypeMetadata
 import java.nio.file.Path
 import java.util.ServiceLoader
 
@@ -53,6 +59,9 @@ import java.util.ServiceLoader
  * give its own [FornaxConfig] bean instead (to put some models on another server, say), or its own [Fornax]: with the
  * [FornaxConfig] it was opened with as a bean too, as a [Fornax] doesn't say where it runs its models, and the provider
  * downloads in-process only the models the config keeps in-process.
+ *
+ * With `embabel.capabilities.fornax.embedding.model` set, there is also a [FornaxEmbeddingService] for that model,
+ * Embabel Agent's `EmbeddingService`, closed with the application before the [Fornax] is.
  *
  * Runs before [CapabilitiesAutoConfiguration], so that its tools see the provider.
  */
@@ -90,7 +99,31 @@ class FornaxCapabilitiesAutoConfiguration {
     @ConditionalOnMissingBean
     fun fornaxCapabilities(fornax: Fornax, config: FornaxConfig) = FornaxCapabilities(fornax, config)
 
+    /**
+     * Embeddings from the Fornax4j model `embabel.capabilities.fornax.embedding.model`, opened on the first embed. Closed
+     * with the application, before the [Fornax] it depends on: embeds running then finish before their model goes.
+     */
+    @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean
+    @Conditional(EmbeddingModelSet::class)
+    fun fornaxEmbeddingService(capabilities: FornaxCapabilities, properties: CapabilitiesProperties): FornaxEmbeddingService {
+        val embedding = properties.fornax.embedding
+        return capabilities.embeddingService(checkNotNull(embedding.model).trim(), embedding.dimensions)
+    }
+
+    /** Whether `embabel.capabilities.fornax.embedding.model` is set, and not blank (as from an unset variable). */
+    internal class EmbeddingModelSet : SpringBootCondition() {
+        override fun getMatchOutcome(context: ConditionContext, metadata: AnnotatedTypeMetadata): ConditionOutcome {
+            val model = context.environment.getProperty(EMBEDDING_MODEL)
+            return if (model.isNullOrBlank()) ConditionOutcome.noMatch("$EMBEDDING_MODEL isn't set")
+            else ConditionOutcome.match("$EMBEDDING_MODEL is $model")
+        }
+    }
+
     companion object {
+
+        /** The property naming the Fornax4j embedding model. */
+        const val EMBEDDING_MODEL = "embabel.capabilities.fornax.embedding.model"
 
         /**
          * Where the models run, from `embabel.capabilities.fornax.*`: on the server at `url` if it is set, else
