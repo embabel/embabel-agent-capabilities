@@ -56,6 +56,7 @@ use, bigger models or a dedicated GPU box, or to use the models already loaded i
 | Write down what was said | `Transcription` | `TranscriptionTools` | a transcription model (`whisper-base.en`) |
 | Find and box the objects in a picture | `ObjectDetection` | `ObjectDetectionTools` | a chat model with vision (`qwen3-vl-4b`) |
 | Put passages in order of relevance | `Reranking` | none: a retrieval step for code | a reranker (Qwen3-Reranker) |
+| Turn text into vectors ([Embeddings](#embeddings)) | Embabel Agent's `EmbeddingService` (`FornaxEmbeddingService`) | none: Embabel's RAG uses it | an embedding model (`bge-m3`) |
 
 The provider calls Fornax4j's Java API, `fornax-api`, which is the same in both places. Next, as the library catches
 up with what Fornax4j already does: image editing, songs and stem separation. A dedicated detection model
