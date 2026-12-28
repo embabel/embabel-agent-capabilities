@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.1
+
+**Embeddings through Fornax4j.** `FornaxEmbeddingService` is an Embabel Agent `EmbeddingService` over any Fornax4j
+`Embedder`, with the provider `fornax`, in your JVM or on a Fornax4j Server (#57).
+
+- Set `embabel.capabilities.fornax.embedding.model` and a `fornaxEmbeddingService` bean is registered beside Embabel's
+  other embedding services; `embabel.models.default-embedding-model` picks among them by name. Nothing is registered
+  without the property.
+- Dimensions come from `embabel.capabilities.fornax.embedding.dimensions`, or are learned from the first vector.
+- The model opens on the first embed, not at startup, so a server that is down at startup is fine, and a failed open
+  is tried again on the next embed.
+- A reply of the wrong shape (vector count, a length other than the dimensions, mixed lengths) is refused as
+  `FornaxException(UNEXPECTED_REPLY)`.
+- `close()` refuses new embeds and waits up to 5 s for those running. It leaves the model to the `Fornax`: close the
+  service first, as Spring does, and they can finish before the `Fornax` closes.
+
+No change is needed to move from 0.3.0. Fornax4j stays at 0.4.4 as the version this library is built and tested
+against; a later 0.4.x can be pinned over it.
+
 ## 0.3.0
 
 **Cancelling a picture stops the drawing.** Interrupting a thread waiting on `generateImages` fails the call at once
