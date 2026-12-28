@@ -78,8 +78,8 @@ with one Embabel agent that uses every capability:
 Every model but the chat model runs on Fornax4j. The chat model can be any model Embabel supports. Run it either way:
 
 ```sh
-java -jar samples/fridge-to-table/target/fridge-to-table-0.3.0.jar                 # in-process
-java -jar samples/fridge-to-table/target/fridge-to-table-0.3.0.jar \
+java -jar samples/fridge-to-table/target/fridge-to-table-0.3.1.jar                 # in-process
+java -jar samples/fridge-to-table/target/fridge-to-table-0.3.1.jar \
     --embabel.capabilities.fornax.url=http://127.0.0.1:54154                                # on a Fornax4j Server
 ```
 
@@ -102,7 +102,7 @@ The library is not on Maven Central. Releases are published to Embabel's reposit
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-starter-capabilities</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 
@@ -174,12 +174,12 @@ Either depend on the provider and the auto-configuration without the starter:
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-capabilities-autoconfigure</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-capabilities-fornax</artifactId>   <!-- needs only org.fornax4j:fornax-api -->
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 
@@ -189,7 +189,7 @@ or keep the starter and exclude them:
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-starter-capabilities</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
     <exclusions>
         <exclusion>
             <groupId>org.fornax4j</groupId>
