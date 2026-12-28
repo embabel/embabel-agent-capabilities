@@ -13,8 +13,8 @@
   is tried again on the next embed.
 - A reply of the wrong shape (vector count, a length other than the dimensions, mixed lengths) is refused as
   `FornaxException(UNEXPECTED_REPLY)`.
-- `close()` refuses new embeds and waits up to 5 s for those running, so that they finish before the `Fornax` unloads
-  their model.
+- `close()` refuses new embeds and waits up to 5 s for those running. It leaves the model to the `Fornax`: close the
+  service first, as Spring does, and they can finish before the `Fornax` closes.
 
 No change is needed to move from 0.3.0. Fornax4j stays at 0.4.4 as the version this library is built and tested
 against; a later 0.4.x can be pinned over it.
