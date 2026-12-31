@@ -52,5 +52,6 @@ class ModelCapabilityTest {
     @Test
     fun `media needs a MIME type`() {
         assertThrows<IllegalArgumentException> { Media(byteArrayOf(1), " ") }
+
     }
 }
