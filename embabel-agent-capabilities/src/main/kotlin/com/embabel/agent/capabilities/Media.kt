@@ -51,9 +51,12 @@ class Media(bytes: ByteArray, val mimeType: String) {
         const val JPEG = "image/jpeg"
         const val GIF = "image/gif"
         const val BMP = "image/bmp"
+        const val WEBP = "image/webp"
 
         @JvmStatic fun png(bytes: ByteArray) = Media(bytes, PNG)
 
         @JvmStatic fun wav(bytes: ByteArray) = Media(bytes, WAV)
+
+        @JvmStatic fun webp(bytes: ByteArray) = Media(bytes, WEBP)
     }
 }
